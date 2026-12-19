@@ -160,7 +160,7 @@ def tablecurrentplayers(sessionrow,tableid):
 
 def lasttablechips(tableid):
 	chips={}
-	latestrow=query(SETTING["dbname"],"""SELECT*FROM "hand" WHERE "tableid"=%s AND "deletetime" IS NULL ORDER BY "createtime" DESC,"id" DESC LIMIT 1""",[tableid],SETTING["dbsetting"])
+	latestrow=query(SETTING["dbname"],"""SELECT*FROM "hand" WHERE "tableid"=%s AND "deletetime" IS NULL AND COALESCE("exceptiontype",'')<>'quickcapture' ORDER BY "createtime" DESC,"id" DESC LIMIT 1""",[tableid],SETTING["dbsetting"])
 	if not latestrow:
 		return chips
 	seatingrow=query(SETTING["dbname"],"""SELECT*FROM "handseating" WHERE "handid"=%s AND "deletetime" IS NULL""",[latestrow[0]["id"]],SETTING["dbsetting"]) or []
@@ -217,6 +217,11 @@ def getsessiontableboard(request,sessionid):
 	tablerows=query(SETTING["dbname"],"""SELECT*FROM "table" WHERE "sessionid"=%s AND "deletetime" IS NULL ORDER BY "no" ASC,"id" ASC""",[sessionid],SETTING["dbsetting"]) or []
 	tables=[]
 	totalplayers=0
+	# 統一手牌紀錄：籌碼以各桌最後一手（含籌碼調整 / chip race）的結束籌碼為準，與報名頁的 latestchip 同一套
+	latestchips={}
+	if boolval(sessionrow.get("unifiedhandrecord")):
+		from .timer import latestsessionchips
+		latestchips=latestsessionchips(sessionid)
 	for t in tablerows:
 		seats=tablecurrentplayers(sessionrow,t["id"])
 		lockedseatlist=seatlockread(t,maxseat)
@@ -231,6 +236,9 @@ def getsessiontableboard(request,sessionid):
 					"playerid": s["player"].get("playerid") or "",
 					"chip": s["player"].get("chip") or 0
 				})
+				latestchip=intval(latestchips.get("sp:"+str(s["player"].get("sessionplayerid"))),0)
+				if s["player"].get("sessionplayerid") and latestchip>0:
+					players[len(players)-1]["chip"]=latestchip
 		occupied=len(players)
 		totalplayers=totalplayers+occupied
 		unavailable={}
@@ -499,6 +507,7 @@ def gettable(request,tableid):
 						AND "deletetime" IS NULL
 					)
 					AND "deletetime" IS NULL
+					AND COALESCE("exceptiontype",'')<>'quickcapture'
 					ORDER BY "createtime" DESC
 				""",[tableid],SETTING["dbsetting"])
 
@@ -643,7 +652,7 @@ def gettable(request,tableid):
 							"chip":seating["chip"]
 						})
 
-				handrow=query(SETTING["dbname"],"""SELECT*FROM "hand" WHERE "tableid"=%s AND "deletetime" IS NULL ORDER BY "createtime" DESC""",[tableid],SETTING["dbsetting"])
+				handrow=query(SETTING["dbname"],"""SELECT*FROM "hand" WHERE "tableid"=%s AND "deletetime" IS NULL AND COALESCE("exceptiontype",'')<>'quickcapture' ORDER BY "createtime" DESC""",[tableid],SETTING["dbsetting"])
 				for hand in handrow:
 					# TASK-037：公共牌與總底池改讀正規化表，直接覆蓋回這一列上，
 					# 底下既有的 parseboardjson / parse_boardcard 就不必各自改一遍。

@@ -1,5 +1,5 @@
 let tableid=getget("id")
-let sessionid=null
+let sessionid=getget("sessionid")
 let leaveguard=bindleaveguard()
 
 if(!weblsget(WEBLSNAME+"signin")){
@@ -13,7 +13,19 @@ function edittabletext(key,fallback){
 	return fallback
 }
 
-ajax("GET",AJAXURL+"gettable/"+tableid,function(event,data){
+function loadedittable(){
+	if(!ptresourceid(tableid)){
+		if(weblsget(WEBLSNAME+"signin")){
+			pttablefeatureback("ERROR_table_not_found",null,sessionid)
+		}
+		return
+	}
+	ajax("GET",AJAXURL+"gettable/"+tableid,applyedittable,null,[
+		["Authorization","Bearer "+weblsget(WEBLSNAME+"token")]
+	])
+}
+
+function applyedittable(event,data){
 	if(data["success"]){
 		let row=data["data"]
 
@@ -26,12 +38,13 @@ ajax("GET",AJAXURL+"gettable/"+tableid,function(event,data){
 			href("session.html?id="+sessionid+"#1")
 		})
 	}else{
-		pttoast(edittabletext("tablenotfound","查無指定牌桌"),"error")
-		href("sessionlist.html")
+		if(!pttablefeatureback(data["data"],null,sessionid)){
+			pttoast(data["data"]||edittabletext("tablenotfound","查無指定牌桌"),"error")
+		}
 	}
-},null,[
-	["Authorization","Bearer "+weblsget(WEBLSNAME+"token")]
-])
+}
+
+loadedittable()
 
 onsubmit("#form",function(element,event){
 	event.preventDefault()

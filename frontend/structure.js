@@ -139,13 +139,6 @@ function applystatictext(){
 	domgetid("lastAction").textContent=structuretext("ready")
 }
 
-if(!sessionid){
-	showtoast(structuretext("missingid"),"error")
-	setTimeout(function(){
-		location.href="sessionlist.html"
-	},300)
-}
-
 function pagelink(page){
 	return page+"?sessionid="+encodeURIComponent(sessionid)
 }
@@ -248,6 +241,10 @@ function render(){
 }
 
 function loadtimer(){
+	if(!ptresourceid(sessionid)){
+		ptsessionfeatureback("ERROR_session_not_found",sessionid)
+		return
+	}
 	updatesync(false,structuretext("syncloading"))
 	let loadingid=ptloadingstart("#structureList")
 	let requestoption={}
@@ -264,7 +261,7 @@ function loadtimer(){
 			state=data.data.state
 			render()
 			updatesync(true,structuretext("syncok"))
-		}else{
+		}else if(!data||!ptsessionfeatureback(data["data"],sessionid)){
 			updatesync(false,structuretext("syncfail"))
 			showtoast(structuretext("loadfail"),"err")
 		}

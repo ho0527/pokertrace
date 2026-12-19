@@ -1,276 +1,117 @@
 <!DOCTYPE html>
-<html lang="zh-TW">
-	<head>
-		<meta charset="UTF-8">
-		<meta name="viewport" content="width=device-width, initial-scale=1.0">
-		<title>快速手牌紀錄 - PokerTrace</title>
-		<link rel="stylesheet" href="index.css">
-		<link rel="stylesheet" href="https://chrisplugin.pages.dev/css/chrisplugin.css">
-		<script src="https://chrisplugin.pages.dev/js/chrisplugin.js"></script>
-		<link rel="stylesheet" href="tailwind.css">
-		<link rel="stylesheet" href="newedithand.css">
-	</head>
-	<body class="newhand-page newhand-quick bg-zinc-950 text-white min-h-screen">
-		<div id="navigationbar"></div>
-
-		<main class="newhand-shell">
-			<div class="newhand-topbar">
-				<div>
-					<div class="newhand-eyebrow">PokerTrace</div>
-					<h1 data-i18n="newedithandpage.pagetitlequick" id="pagetitle">快速手牌紀錄</h1>
-				</div>
-				<div class="newhand-topactions">
-					<a href="sessionlist.html" data-i18n="newedithandpage.back" id="back">上一頁</a>
-					<input type="button" data-i18n-value="newedithandpage.cleartemp" id="cleardata" value="清空暫存">
-				</div>
-			</div>
-
-			<nav class="newhand-nav" data-i18n-aria-label="newedithandpage.flowlabel" aria-label="手牌流程">
-				<input type="button" class="stepnav active" data-i18n-value="newedithandpage.step1" data-step="1" value="1 位置資訊">
-				<input type="button" class="stepnav" data-i18n-value="newedithandpage.step2" data-step="2" value="2 紀錄手牌">
-				<input type="button" class="stepnav" data-i18n-value="newedithandpage.step3" data-entersubmit data-step="3" value="3 檢查送出">
-			</nav>
-
-			<section class="newhand-status">
-				<div>
-					<span data-i18n="newedithandpage.labelseat">牌桌</span>
-					<strong id="handtablename">-</strong>
-				</div>
-				<div>
-					<span>Dealer</span>
-					<strong id="dealerlabel">-</strong>
-				</div>
-				<div>
-					<span data-i18n="newedithandpage.blindlabel">盲注</span>
-					<strong id="blindlabel">-</strong>
-				</div>
-				<div>
-					<span data-i18n="newedithandpage.labelplayer">玩家</span>
-					<strong id="playercountlabel">-</strong>
-				</div>
-				<div>
-					<span data-i18n="newedithandpage.labelstatus">狀態</span>
-					<strong data-i18n="newedithandpage.statusnotsaved" id="savestatus">尚未儲存</strong>
-				</div>
-			</section>
-
-			<section class="newhand-step active" id="step1">
-				<div class="newhand-grid">
-					<section class="newhand-panel">
-						<div class="newhand-panelhead">
-							<div>
-								<h2 data-i18n="newedithandpage.step1title">位置與盲注</h2>
-									<p data-i18n="newedithandpage.step1descquick">快速紀錄為獨立手牌，可自由設定遊戲類型、盲注與座位</p>
-							</div>
-						</div>
-						<div class="newhand-fields">
-							<label>
-								<span data-i18n="newedithandpage.labelgametype">遊戲類型</span>
-								<select id="handgametype"></select>
-							</label>
-							<label>
-								<span data-i18n="newedithandpage.blindlevellabel">盲注級別</span>
-								<select id="blindlevelselect"></select>
-							</label>
-							<label id="smallblindfield">
-								<span data-i18n="newedithandpage.smallblind" id="smallblindlabel">小盲</span>
-								<input type="number" id="handsmallblind" min="0" inputmode="numeric">
-							</label>
-							<label id="bigblindfield">
-								<span data-i18n="newedithandpage.labelbigblind" id="bigblindlabel">大盲</span>
-								<input type="number" id="handbigblind" min="0" inputmode="numeric">
-							</label>
-							<label>
-								<span id="antelabel">Ante</span>
-								<input type="number" id="handante" min="0" inputmode="numeric">
-							</label>
-							<label>
-								<span>Dealer</span>
-								<select id="dealerseat"></select>
-							</label>
-							<label>
-								<span data-i18n="newedithandpage.heroseat" id="selfseatinglabel">Hero 座位</span>
-								<select id="selfseating"></select>
-							</label>
-						</div>
-						<div class="newhand-checks">
-							<label><input type="checkbox" data-i18n-value="newedithandpage.emptybutton" id="emptybutton"> 空 button</label>
-							<label><input type="checkbox" data-i18n-value="newedithandpage.deadsmallblind" id="deadsmallblind"> 獨立大盲</label>
-						</div>
-						<div class="newhand-actions">
-							<input type="button" data-i18n-value="newedithandpage.rebuildblinds" id="rebuildblinds" value="重建預設下注">
-							<input type="button" class="primary" data-entersubmit data-goto="2" data-i18n-value="newedithandpage.stepnext" value="下一步">
-						</div>
-					</section>
-
-					<section class="newhand-panel">
-						<div class="newhand-panelhead">
-							<div>
-								<h2 data-i18n="newedithandpage.seatprefix">座位</h2>
-									<p data-i18n="newedithandpage.seathintquick">自行選擇入座的座位並輸入起始碼量（可用 BB 或籌碼）</p>
-							</div>
-						</div>
-						<div class="newhand-seatlist" id="seatlist"></div>
-					</section>
-				</div>
-			</section>
-
-			<section class="newhand-step" id="step2">
-				<!-- 導覽 hub -->
-				<div id="step2hub" class="step2view">
-					<section class="newhand-panel">
-						<div class="newhand-panelhead">
-							<div>
-								<h2 data-i18n="newedithandpage.step2title">紀錄手牌</h2>
-								<p data-i18n="newedithandpage.step2desc">選擇要操作的項目，現場一步一步點</p>
-							</div>
-						</div>
-						<div class="newhand-hubstatus" id="hubstatus"></div>
-						<div class="newhand-hubgrid">
-							<div class="newhand-hubbtn" data-entersubmit role="button" tabindex="0" data-hub="hero">
-								<span class="newhand-hubbtn-title" data-i18n="newedithandpage.hubherocards">新增我的手牌</span>
-								<span class="newhand-hubbtn-sub" id="hubherocards">? ?</span>
-							</div>
-							<div class="newhand-hubbtn" role="button" tabindex="0" data-hub="board">
-								<span class="newhand-hubbtn-title" data-i18n="newedithandpage.boardtitlehub" id="hubboardtitle">公共牌</span>
-								<span class="newhand-hubbtn-sub" id="hubboardcards">-</span>
-							</div>
-							<div class="newhand-hubbtn accent" role="button" tabindex="0" data-hub="betting">
-								<span class="newhand-hubbtn-title" data-i18n="newedithandpage.hubbetting">下注管理</span>
-								<span class="newhand-hubbtn-sub" id="hubbetinfo">-</span>
-							</div>
-							<div class="newhand-hubbtn" role="button" tabindex="0" data-hub="result">
-								<span class="newhand-hubbtn-title" data-i18n="newedithandpage.hubshowdown">攤牌 / 結果</span>
-								<span class="newhand-hubbtn-sub" data-i18n="newedithandpage.hubresultinfo" id="hubresultinfo">選牌・選贏家</span>
-							</div>
-						</div>
-						<div class="newhand-actions">
-							<input type="button" data-goto="1" data-i18n-value="newedithandpage.stepprev" value="上一步">
-							<input type="button" class="primary" data-entersubmit data-goto="3" data-i18n-value="newedithandpage.stepnext" value="下一步">
-						</div>
-					</section>
-				</div>
-
-				<!-- 下注管理 -->
-				<div id="step2betting" class="step2view">
-					<section class="newhand-panel">
-						<div class="newhand-panelhead">
-							<div>
-								<h2 data-i18n="newedithandpage.bettingtitle">下注管理</h2>
-							</div>
-							<input type="button" class="hubback" data-hub="hub" data-i18n-value="newedithandpage.backtohub" value="回上頁">
-						</div>
-						<div class="timebank-panel" id="timebankPanel" role="timer" aria-live="polite" aria-atomic="true">
-							<div class="timebank-head">
-								<div class="timebank-title">Timebank</div>
-								<div class="timebank-status" id="timebankStatus">READY</div>
-							</div>
-							<div class="timebank-main">
-								<div class="timebank-count mono" id="timebankCountdown">15</div>
-							</div>
-							<div class="timebank-actions">
-								<input type="button" data-i18n-value="newedithandpage.timebankstart" id="timebankStart" value="開始">
-								<input type="button" data-i18n-value="newedithandpage.timebankpause" id="timebankPause" value="暫停">
-								<input type="button" data-i18n-value="newedithandpage.timebankreset" id="timebankReset" value="重設">
-							</div>
-						</div>
-						<div class="betting-stage">
-							<div class="betting-head">
-								<div>
-									<div class="quick-action-seat" id="currentactionseat">Seat -</div>
-									<div class="quick-action-meta" data-i18n="newedithandpage.waitingnext" id="currentactionmeta">等待系統推算下一位</div>
-								</div>
-								<label class="betting-street">
-									<span data-i18n="newedithandpage.hubstreet">街別</span>
-									<select id="actionstreet"></select>
-								</label>
-							</div>
-							<div class="betting-actions">
-								<input type="button" id="quickfold" value="Fold">
-								<input type="button" id="quickcheckcall" value="Check / Call">
-								<input type="button" id="quickraise" value="Bet / Raise">
-							</div>
-							<input type="button" class="betting-herocards" data-i18n-value="newedithandpage.selecthand" id="bettingherocards" value="選擇手牌">
-						</div>
-						<div class="newhand-actionlist" id="actionlist"></div>
-					</section>
-				</div>
-
-				<!-- 攤牌 / 結果 -->
-				<div id="step2result" class="step2view">
-					<section class="newhand-panel">
-						<div class="newhand-panelhead">
-							<div>
-								<h2 data-i18n="newedithandpage.showdowntitle">攤牌 / 結果</h2>
-								<p data-i18n="newedithandpage.showorderhint" id="showorderhint">系統會提示建議 show 順序，現場仍可 muck 或手動改贏家</p>
-							</div>
-							<input type="button" class="hubback" data-hub="hub" data-i18n-value="newedithandpage.backtohub" value="回上頁">
-						</div>
-						<div class="newhand-actions">
-							<input type="button" data-i18n-value="newedithandpage.solvewinner" id="solvewinner" value="快速解算">
-						</div>
-						<div class="showdown-list" id="showdownlist"></div>
-						<!-- TASK-038 輸入 A：run it twice 以上時在這裡長出第 2、3... 個 board -->
-						<div class="showdown-runlist" id="runboardpanel"></div>
-						<div class="newhand-summarybox" id="resultsummary"></div>
-						<div class="newhand-actions">
-							<input type="button" class="hubback" data-hub="hub" data-i18n-value="newedithandpage.backtohub" value="回上頁">
-							<input type="button" class="primary" data-entersubmit data-goto="3" data-i18n-value="newedithandpage.stepnext" value="下一步">
-						</div>
-					</section>
-				</div>
-			</section>
-
-			<section class="newhand-step" id="step3">
-				<div class="newhand-grid">
-					<section class="newhand-panel">
-						<div class="newhand-panelhead">
-							<div>
-								<h2 data-i18n="newedithandpage.step3title">儲存前檢查</h2>
-									<p data-i18n="newedithandpage.step3desc">送出前先看警告，黃色為提醒、紅色需修正</p>
-							</div>
-						</div>
-						<div id="warnings" class="newhand-warnings"></div>
-					</section>
-					<section class="newhand-panel">
-						<div class="newhand-panelhead">
-							<div>
-								<h2 data-i18n="newedithandpage.summarytitle">摘要</h2>
-								<p data-i18n="newedithandpage.step3notequick">快速手牌為獨立紀錄，不與其他手牌連動，日後可自由編輯</p>
-							</div>
-						</div>
-						<div class="newhand-summarybox" id="summarybox"></div>
-						<label class="note-label">
-							<span data-i18n="newedithandpage.labelnote">備註</span>
-							<textarea data-i18n-placeholder="newedithandpage.psplaceholderquick" id="ps" rows="4" placeholder="現場補充、裁定或其他說明"></textarea>
-						</label>
-					</section>
-				</div>
-				<div class="newhand-actions">
-					<input type="button" data-goto="2" data-i18n-value="newedithandpage.stepprev" value="上一步">
-					<input type="button" data-i18n-value="newedithandpage.cleartemp" id="clearhandcache" value="清空暫存">
-						<input type="button" class="primary save" data-entersubmit data-i18n-value="newedithandpage.submit" id="savehand" value="送出">
-					<input type="button" class="primary save" data-entersubmit data-i18n-value="newedithandpage.saveandnext" id="saveandnext" value="送出，並新增下手牌">
-				</div>
-			</section>
-		</main>
-
-		<div id="footer"></div>
-
-		<script>window.QUICKMODE=true</script>
-		<script src="translate.js"></script>
-		<script src="initialize.js"></script>
-		<script src="handgame/handgame.js"></script>
-		<script src="handgame/holdem.js"></script>
-		<script src="handgame/omaha.js"></script>
-		<script src="handgame/omaha5.js"></script>
-		<script src="handgame/omaha8.js"></script>
-		<script src="handgame/bigo.js"></script>
-		<script src="handgame/shortdeck.js"></script>
-		<script src="handgame/stud.js"></script>
-		<script src="handgame/razz.js"></script>
-		<script src="handgame/a5draw.js"></script>
-		<script src="handgame/deuce7draw.js"></script>
-		<script src="newedithand.js"></script>
-	</body>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>快速手牌紀錄 - PokerTrace</title>
+    <link rel="stylesheet" href="https://chrisplugin.pages.dev/css/chrisplugin.css">
+    <link rel="stylesheet" href="tailwind.css">
+    <link rel="stylesheet" href="quickhand.css">
+    <script src="https://chrisplugin.pages.dev/js/chrisplugin.js"></script>
+</head>
+<body data-layout="one">
+    <div id="navigationbar"></div>
+    <main class="mx-auto w-full max-w-6xl px-4 py-6 md:py-8">
+        <header class="pagehead">
+            <div>
+                <p class="eyebrow">PokerTrace</p>
+                <h1><span data-i18n="quickhandcapture.title">快速手牌紀錄</span></h1>
+            </div>
+            <nav class="controls" data-i18n-aria-label="quickhandcapture.nav" aria-label="牌桌導覽">
+                <a href="sessionlist.html" class="control" id="back"><span data-i18n="quickhandcapture.back">回上一頁</span></a>
+            </nav>
+        </header>
+        <p id="pagestatus" class="message" role="status"><span data-i18n="quickhandcapture.loadingtable">正在載入牌桌…</span></p>
+        <input type="button" class="control" data-i18n-value="quickhandcapture.reload" id="reloadpage" value="重新載入" hidden>
+        <form class="workspace" id="editor" hidden>
+            <section class="panel hand" aria-labelledby="handtitle">
+                <div class="between">
+                    <h2 id="handtitle"><span data-i18n="quickhandcapture.quicknote">本手速記</span></h2>
+                    <span class="hint"><span data-i18n="quickhandcapture.storehint">有重點就能儲存</span></span>
+                </div>
+                <fieldset class="blindsetup">
+                    <legend><span data-i18n="quickhandcapture.blinds">本手盲注</span></legend>
+                    <div class="fields">
+                        <label class="blindstructurefield"><span data-i18n="quickhandcapture.blindstructure">盲注結構</span><select id="blindstructure"></select></label>
+                        <label class="gametypefield"><span data-i18n="quickhandcapture.gametype">遊戲類型</span><select id="gametype"></select></label>
+                    </div>
+                    <div class="fields" id="blindcustomfields">
+                        <label><span data-i18n="quickhandcapture.smallblind">小盲</span><input type="number" name="smallblind" min="1" step="1"></label>
+                        <label><span data-i18n="quickhandcapture.bigblind">大盲</span><input type="number" name="bigblind" min="1" step="1"></label>
+                        <label><span id="antefieldtitle"><span data-i18n="quickhandcapture.ante">前注</span></span><input type="number" name="ante" min="0" step="1"></label>
+                    </div>
+                </fieldset>
+                <div class="fields identity">
+                    <label><span data-i18n="quickhandcapture.playercount">本手桌上人數</span><select name="playercount" class="playercountlist"></select></label>
+                    <label><span data-i18n="quickhandcapture.myposition">我的位置</span> <span class="quiet" id="heroseat"></span><select name="position" class="positionlist"></select></label>
+                </div>
+                <div class="fields identity">
+                    <fieldset id="herocards" class="cardfield"><legend><span data-i18n="quickhandcapture.mycards">我的底牌</span></legend></fieldset>
+                    <label><span data-i18n="quickhandcapture.mystack">我的起始籌碼</span><input type="text" data-i18n-placeholder="quickhandcapture.stackhint" name="stack" maxlength="40" placeholder="例如約 12 BB" autocomplete="off"></label>
+                </div>
+                <fieldset class="rivals">
+                    <legend><span data-i18n="quickhandcapture.rivals">相關對手</span></legend>
+                    <p class="hint" id="rivalhint" role="status"><span data-i18n="quickhandcapture.rivalhint">依本手人數自動列出。</span></p>
+                    <div id="rivaldetails" class="rivaldetails"></div>
+                </fieldset>
+                <div class="streetheader">
+                    <h3><span data-i18n="quickhandcapture.streets">各街紀錄</span></h3>
+                    <div class="controls streetnav" data-i18n-aria-label="quickhandcapture.selectstreet" id="streetnav" aria-label="選擇一街"></div>
+                </div>
+                <div id="streets" class="streets"></div>
+                <label class="thought"><span data-i18n="quickhandcapture.thought">當下想法</span><textarea data-i18n-placeholder="quickhandcapture.thoughthint" name="thought" rows="2" maxlength="3000" placeholder="例如：我覺得對手在用大碼量施壓"></textarea></label>
+                <details id="outcome">
+                    <summary><span data-i18n="quickhandcapture.showdown">攤牌與結果</span> <span class="quiet"><span data-i18n="quickhandcapture.optional">選填</span></span></summary>
+                    <div class="fields detailbody">
+                        <label id="legacyshowdown" hidden><span data-i18n="quickhandcapture.oldshown">先前的攤牌備註</span><input type="text" name="showdown" maxlength="120"></label>
+                        <label><span data-i18n="quickhandcapture.result">本手結果</span><input type="text" data-i18n-placeholder="quickhandcapture.resulthint" name="result" maxlength="120" placeholder="輸入淨增減，可用籌碼或 BB"></label>
+                    </div>
+                </details>
+                <footer class="savebar">
+                    <p class="message" id="editmessage" role="status"></p>
+                    <div class="controls">
+                        <input type="button" class="control" data-i18n-value="quickhandcapture.savenext" id="savenext" value="儲存並開始下一手">
+                        <input type="submit" class="control primary" data-i18n-value="quickhandcapture.save" value="儲存手牌">
+                    </div>
+                </footer>
+            </section>
+        </form>
+        <section class="panel" id="list" aria-labelledby="listtitle" hidden>
+            <h2 id="listtitle"><span data-i18n="quickhandcapture.list">已存手牌</span></h2>
+            <p id="listmessage" class="message" role="status"></p>
+            <div class="savedlist" id="savedlist"></div>
+        </section>
+        <section class="panel review" id="review" aria-labelledby="reviewtitle" hidden>
+            <div class="between">
+                <h2 id="reviewtitle"><span data-i18n="quickhandcapture.review">賽後檢討</span></h2>
+                <input type="button" class="control" data-view="list" data-i18n-value="quickhandcapture.backlist" value="回已存手牌">
+            </div>
+            <div id="reviewhand"></div>
+            <details id="reviewoutcome">
+                <summary><span data-i18n="quickhandcapture.reveal">揭示攤牌與結果</span></summary>
+                <p class="detailbody" id="reviewresult"></p>
+            </details>
+            <form id="reviewform">
+                <label><span data-i18n="quickhandcapture.analysis">賽後分析</span><textarea data-i18n-placeholder="quickhandcapture.analysishint" name="analysis" rows="3" maxlength="3000" placeholder="回頭看，哪些資訊會改變你的決策？"></textarea></label>
+                <details>
+                    <summary><span data-i18n="quickhandcapture.advanced">Range、ICM 與現場狀態</span></summary>
+                    <div class="fields detailbody">
+                        <label>Range／Baseline<textarea name="range" rows="2" maxlength="2000"></textarea></label>
+                        <label><span data-i18n="quickhandcapture.mental">ICM／疲勞／Tilt</span><textarea name="mental" rows="2" maxlength="2000"></textarea></label>
+                    </div>
+                </details>
+                <label><span data-i18n="quickhandcapture.lesson">下次調整</span><textarea name="lesson" rows="2" maxlength="2000"></textarea></label>
+                <label class="check"><input type="checkbox" name="reviewed"><span data-i18n="quickhandcapture.markreviewed">標記已檢討</span></label>
+                <div class="savebar">
+                    <p class="message" id="reviewmessage" role="status"></p>
+                    <input type="submit" class="control primary" data-i18n-value="quickhandcapture.savereview" value="儲存檢討">
+                </div>
+            </form>
+        </section>
+    </main>
+    <div id="footer"></div>
+    <script src="translate.js"></script>
+    <script src="initialize.js"></script>
+    <script src="quickhand.js"></script>
+</body>
 </html>

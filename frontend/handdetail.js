@@ -1,11 +1,15 @@
 let handid=getget("id")
 let tableid=getget("tableid")
 let sessionid=getget("sessionid")
+const FROMTABLE=getget("from")=="table"||(!sessionid&&ptresourceid(tableid))
 let currenthand=null
 let previewseatno=null
 let previewhovertimer=null
 let previewtouchtimer=null
 const PREVIEWHOVERDELAYMS=120
+// 全押勝率解算結果快取(key=街名)。勝率只由亮牌與牌面決定,與 previewseatno 無關,
+// 所以 hover 預覽其他玩家重繪時直接貼回已解算好的 bar,不再送一次 equity 重算。
+let allinequitycache={}
 
 if(!weblsget(WEBLSNAME+"signin")){
 	href("signin.html")
@@ -1471,7 +1475,7 @@ function knownhandcards(row){
 // 與後端 hand.py 的 HANDGAMECODELIST / normalizehandgametype 對齊：認得的代碼原樣送出，
 // 認不得的一律當德州。原本這裡只分「短牌 / 其他」，OM 會被送成 HE，
 // 後端就用七張任選五算奧馬哈，領先方可能整個顛倒。
-const EQUITYGAMECODELIST=["HE","OM","O5","O8","BO","SD","ST","RA","AS","AD","AT","DS","DD","DT"]
+const EQUITYGAMECODELIST=["HE","SH","OM","O5","O8","BO","SD","ST","RA","AS","AD","AT","DS","DD","DT"]
 
 function equitygametype(hand){
 	let code=String((hand||{})["gametype"]||"").toUpperCase()
@@ -1484,8 +1488,11 @@ function equitygametype(hand){
 	return "HE"
 }
 
-// 與後端 equityholecount() 對齊：O5 / BO 是 5 張，其餘奧馬哈家族 4 張，其他 2 張。
+// 與後端 equityholecount() 對齊：SH 三張、O5 / BO 五張，其餘奧馬哈四張，其他兩張。
 function equityholecount(gametype){
+	if(gametype=="SH"){
+		return 3
+	}
 	if(gametype=="O5"||gametype=="BO"){
 		return 5
 	}
@@ -1593,8 +1600,7 @@ function buildallinequityplan(hand){
 	if(seats.length<2||seats.length>6){
 		return null
 	}
-	// 全押勝率只送出未蓋牌玩家的底牌，蓋掉玩家亮出的牌後端不知道，會被當成活牌算進補牌；
-	// 這裡記下這些「實際拿不到」的牌，前端用灰叉標出（同兔牌樣式），但不改補牌數與勝率。
+	// 已知蓋牌也必須送給後端當死牌，避免算進勝率與補牌。
 	let inplay={}
 	for(let i=0;i<seats.length;i=i+1){
 		for(let j=0;j<seats[i].cards.length;j=j+1){
@@ -1602,6 +1608,7 @@ function buildallinequityplan(hand){
 		}
 	}
 	let blocked={}
+	const DEADLIST=[]
 	for(let i=0;i<seating.length;i=i+1){
 		let cards=knownhandcards(seating[i])
 		if(!cards){
@@ -1609,6 +1616,9 @@ function buildallinequityplan(hand){
 		}
 		for(let j=0;j<cards.length;j=j+1){
 			if(!inplay[cardkey(cards[j])]){
+				if(!blocked[cardkey(cards[j])]){
+					DEADLIST.push(cards[j])
+				}
 				blocked[cardkey(cards[j])]=true
 			}
 		}
@@ -1643,7 +1653,7 @@ function buildallinequityplan(hand){
 	if(!streets.length){
 		return null
 	}
-	return { gametype: gamecode,seats: seats,streets: streets,blocked: blocked }
+	return { "gametype": gamecode,"seats": seats,"streets": streets,"blocked": blocked,"dead": DEADLIST }
 }
 
 function streethasequity(plan,street){
@@ -1772,7 +1782,7 @@ function renderallinbars(plan,results,boardlen){
 	for(let k=0;k<plan.seats.length;k=k+1){
 		inplay=inplay+(plan.seats[k].cards?plan.seats[k].cards.length:0)
 	}
-	let remaining=decksize-inplay
+	let remaining=decksize-inplay-(plan["dead"]||[]).length
 	for(let k=0;k<plan.seats.length;k=k+1){
 		let seat=plan.seats[k]
 		let resultrow=null
@@ -1821,6 +1831,7 @@ function runallinequity(plan){
 				handlist.push(plan.seats[k].cards.slice())
 			}
 			let bodydata={
+				"dead": plan["dead"]||[],
 				gametype: plan.gametype,
 				handlist: handlist,
 				board: {
@@ -1836,7 +1847,8 @@ function runallinequity(plan){
 				}
 				if(data&&data["success"]&&data["data"]){
 					let results=data["data"]["resultlist"]||data["data"]["results"]||[]
-					target.outerHTML=renderallinbars(plan,results,streetitem["board"].length)
+					allinequitycache[streetitem["street"]]=renderallinbars(plan,results,streetitem["board"].length)
+					target.outerHTML=allinequitycache[streetitem["street"]]
 				}else{
 					target.outerHTML=""
 				}
@@ -1999,7 +2011,7 @@ function renderhand(hand){
 		}
 	}
 	// 籌碼校正紀錄要用 stackadjust.html 編輯，普通手牌才用 newedithand
-	domgetid("editlink").href=((hand["recordtype"]||"hand")=="stackadjustment"?"stackadjust.html":"newedithand.html")+"?tableid="+tableid+"&handid="+handid
+	domgetid("editlink").href=((hand["recordtype"]||"hand")=="stackadjustment"?"stackadjust.html":"newedithand.html")+"?tableid="+tableid+"&handid="+handid+"&sessionid="+sessionid
 	if(hand["canedit"]){
 		domgetid("editlink").classList.remove("hidden")
 	}else{
@@ -2010,7 +2022,7 @@ function renderhand(hand){
 		<div class="bg-zinc-800 rounded-lg p-4"><div class="text-zinc-400 text-xs">Dealer</div><div class="font-bold" data-textmarquee>Seat ${safe(hand["dealerseat"])}</div></div>
 		<div class="bg-zinc-800 rounded-lg p-4"><div class="text-zinc-400 text-xs">${hdt("record")}</div><div class="font-bold" data-textmarquee>${heroed?"Seat "+safe(hand["selfseating"]):hdt("publicrecord")}</div></div>
 		<div class="bg-zinc-800 rounded-lg p-4"><div class="text-zinc-400 text-xs">${hdt("blindslabel")}</div><div class="font-bold" data-textmarquee>${money(hand["smallblind"])}/${money(hand["bigblind"])} (${money(hand["ante"]||hand["bigblindante"])})</div></div>
-		<div class="bg-zinc-800 rounded-lg p-4"><div class="text-zinc-400 text-xs">${hdt("totalpot")}</div><div class="font-bold" data-textmarquee>${money(hand["totalpot"])}</div></div>
+		<div class="handdetailtotalpot bg-zinc-800 rounded-lg p-4"><div class="text-zinc-400 text-xs">${hdt("totalpot")}</div><div class="font-bold" data-textmarquee>${money(hand["totalpot"])}</div></div>
 	`,false)
 	let herohtml=`<div class="mb-3"><span class="text-zinc-400 block mb-1">${hdt("herohand")}</span>${cardpairhighlight(hand["handcard"],herohighlight)}</div>`
 	if(!heroed){
@@ -2186,35 +2198,32 @@ function renderhand(hand){
 		}
 		let equityhtml=""
 		if(streethasequity(equityplan,street)){
-			equityhtml=`<div class="mt-2 pt-2 border-t border-zinc-700 text-[10px] text-zinc-500" id="ptequity-${street}">${hdt("solving")}</div>`
+			if(allinequitycache[street]){
+				// 已解算過的街:直接貼回結果,不留 ptequity- 佔位,runallinequity 掃不到就不會重算
+				equityhtml=allinequitycache[street]
+			}else{
+				equityhtml=`<div class="mt-2 pt-2 border-t border-zinc-700 text-[10px] text-zinc-500" id="ptequity-${street}">${hdt("solving")}</div>`
+			}
 		}
 		actionhtml=actionhtml+`<div class="bg-zinc-900 rounded p-4"><div class="font-bold mb-2">${streetname(street,hand)}</div>${itemhtml}${drawstreethtml(hand,street)}${equityhtml}</div>`
 	}
 	innerhtml("#actions",actionhtml,false)
-	if(equityplan&&previewseatno==null){
+	// 只解算尚未有快取(仍是 ptequity- 佔位)的街;hover 預覽重繪時各街已快取,此處對它們等同 no-op
+	if(equityplan){
 		runallinequity(equityplan)
 	}
 	innertext("#note",hand["ps"]||hand["note"]||"-",false)
 }
 
 function backfallback(){
-	if(sessionid){
-		href("session.html?id="+sessionid+"#hands")
-		return
-	}
-	if(tableid){
-		href("table.html?id="+tableid+"#2")
-	}
+	href(backfallbackurl())
 }
 
 function backfallbackurl(){
-	if(sessionid){
-		return "session.html?id="+sessionid+"#hands"
+	if(!FROMTABLE&&ptresourceid(sessionid)){
+		return ptsessionresourceurl(sessionid,"#hands")
 	}
-	if(tableid){
-		return "table.html?id="+tableid+"#2"
-	}
-	return "sessionlist.html"
+	return pttableresourceurl(tableid,sessionid)
 }
 
 // 排序方向: 優先看網址 sort 參數, 否則沿用記住的偏好(localStorage), 預設降冪
@@ -2224,7 +2233,12 @@ function handsortpref(){
 
 // 抓同情境(session 或 table)手牌清單, 依 sort 參數排序, 找出目前手牌前後鄰居設定上一手/下一手
 function loadhandneighbors(){
-	let endpoint=sessionid?("getsessionhandlist/"+encodeURIComponent(sessionid)):(tableid?("gethandlist/"+encodeURIComponent(tableid)):"")
+	let endpoint=""
+	if(!FROMTABLE&&ptresourceid(sessionid)){
+		endpoint="getsessionhandlist/"+sessionid
+	}else if(ptresourceid(tableid)){
+		endpoint="gethandlist/"+tableid
+	}
 	if(!endpoint){
 		return
 	}
@@ -2272,6 +2286,9 @@ function sethandneighbor(elid,hand){
 	if(sessionid){
 		url=url+"&sessionid="+encodeURIComponent(sessionid)
 	}
+	if(FROMTABLE){
+		url=url+"&from=table"
+	}
 	url=url+"&sort="+encodeURIComponent(handsortpref())
 	el.href=url
 	el.classList.remove("hidden")
@@ -2299,11 +2316,23 @@ onclick("#back",function(element,event){
 updatebacklink()
 
 function loadhand(){
+	if(!ptresourceid(handid)){
+		if(weblsget(WEBLSNAME+"signin")){
+			ptresourceback("ERROR_hand_not_found",backfallbackurl())
+		}
+		return
+	}
 	ajax("GET",AJAXURL+"gethand/"+handid,function(event,data){
 		if(data["success"]){
 			renderhand(data["data"])
 		}else{
-			pttoast(data["data"]||hdt("loadfail"),"error")
+			let target=backfallbackurl()
+			if(data["data"]=="ERROR_session_not_found"){
+				target="sessionlist.html"
+			}
+			if(!ptresourceback(data["data"],target)){
+				pttoast(data["data"]||hdt("loadfail"),"error")
+			}
 		}
 	},null,tokenheaders())
 }

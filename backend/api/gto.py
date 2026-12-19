@@ -9,6 +9,7 @@ v1：flop 子局面，turn+river 用枚舉全跑完的精確 showdown equity。
 不含加注/多街下注，屬「flop 子局面近似」，非完整 multi-street solver。
 """
 import json
+import os
 import itertools
 import threading
 import time
@@ -20,6 +21,7 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
 from function.function import errorresponse
+from .gtomultiwaysolve import solverequest as gtomultiwaysolverequest
 
 # ================= 每 IP 求解速率限制 =================
 # solveflop / solvenextstreet 是公開 GTO 工具頁（tool/range.html）用的高耗費 CFR 求解端點，
@@ -56,6 +58,20 @@ def solveratelimited(request):
             recentlist.append(now)
             ratelimitrecord[ip]=recentlist
     return limited
+
+
+# 翻後求解的單邊 combo 上限。原本 400，但翻前行動線帶進來的範圍（例如有 ante 時 BTN 開池約 650 組）
+# 會超過而整個失敗。放寬到 1000，範圍大時改由 scaleiteration 減少迭代次數，把耗時壓在前端逾時內。
+COMBOLIMIT=1000
+CFRTIMEBUDGET=32   # 兩人求解 CFR 迴圈的秒數上限（勝率表另計，整體要壓在 nginx 60 秒內）
+COMBOWORK=200000   # 雙方 combo 數乘積在這以下時照原迭代次數（實測 672×248 約 30 秒）
+
+
+def scaleiteration(iteration, work):
+    """雙方範圍乘積超過 COMBOWORK 時，等比例減少迭代次數（最少 150 次）。"""
+    if work > COMBOWORK:
+        iteration=max(150, int(iteration*COMBOWORK/work))
+    return iteration
 
 
 RANKS = "23456789TJQKA"
@@ -382,8 +398,11 @@ def cfr_solve(root, No, Ni, pot, conflict, iters=600, r_oop0=None, r_ip0=None):
 
     r_oop = np.ones(No) if r_oop0 is None else np.array(r_oop0, dtype=float)
     r_ip = np.ones(Ni) if r_ip0 is None else np.array(r_ip0, dtype=float)
+    # 時間上限：nginx 60 秒逾時，前面算勝率表還要幾秒，CFR 本身最多跑 CFRTIMEBUDGET 秒，到了就用目前的平均策略
+    cfrstart=time.time()
     for _ in range(iters):
-        cfr(root, r_oop, r_ip)
+        if time.time()-cfrstart<CFRTIMEBUDGET:
+            cfr(root, r_oop, r_ip)
 
     avg = {}
     for nid, st in STRAT.items():
@@ -436,6 +455,27 @@ def aggregate_cells(combos, strat, actions):
     for lab, (s, n) in acc.items():
         cells[lab] = [round(float(x/n)*100, 1) for x in s]
     return cells
+
+
+def combocells(combos, strat):
+    """每個實際 combo（含花色，例如 AsKh）的動作頻率 %。翻後花色會影響打法（同花聽牌、阻擋牌），
+    169 格的彙整會把這些差別平均掉，前端手牌詳情用這份列出同一格裡各 combo 的打法。"""
+    output={}
+    for index, (a, b) in enumerate(combos):
+        output[a+b]=[int(round(float(value)*100)) for value in strat[index]]
+    return output
+
+
+def labelweight(raw, combos):
+    """翻前帶下來的 169 格權重（{"55": 0.4}）換成每個 combo 的起始 reach；沒給＝全部 1。"""
+    weight=np.ones(len(combos))
+    if isinstance(raw, dict) and raw:
+        for index, (a, b) in enumerate(combos):
+            value=raw.get(canon_label(a, b))
+            if value is None:
+                value=0
+            weight[index]=min(max(float(value), 0.0), 1.0)
+    return weight
 
 
 def aggregate_ev(combos, evarr, actions):
@@ -918,6 +958,21 @@ def replay_amounts(pot, stack, betfracs, raisemult, path):
     return None  # 路徑沒走到終局（給的動作序列不完整）
 
 
+REACHFLOOR=0.005   # 到達機率低於這個值的 combo 視為已不在範圍內（下一街直接拿掉）
+
+
+def comboweight(raw, combolist):
+    """前一街帶下來的 {combo: 權重}（例如 {"AsKs": 0.4}）→ 對應 combolist 的陣列；沒給＝全部 1。"""
+    weight=np.ones(len(combolist))
+    if isinstance(raw, dict) and raw:
+        for index, (a, b) in enumerate(combolist):
+            value=raw.get(a+b)
+            if value is None:
+                value=raw.get(b+a, 0)
+            weight[index]=min(max(float(value), 0.0), 1.0)
+    return weight
+
+
 def compute_reach(root, avg, No, Ni, path):
     """沿著實際的樹物件重播 path，算出每個 OOP / IP combo「走到這裡」的機率（用來當
     下一街現場求解的起始到達機率，而不是假設所有 combo 均等到達）。"""
@@ -946,6 +1001,26 @@ def compute_reach(root, avg, No, Ni, path):
     if node[0] != 'T':
         return None
     return r_oop, r_ip
+
+
+@api_view(["POST"])
+def solvemultiway(request):
+    """多人（2～6 人）翻後單一條街求解：每個人都真的決策（分組近似 CFR，見 gtomultiwaysolve.py）。"""
+    if solveratelimited(request):
+        return Response({
+            "success": False,
+            "data": "ERROR_too_many_requests"
+        },status.HTTP_429_TOO_MANY_REQUESTS)
+    try:
+        data=json.loads(request.body)
+    except Exception:
+        return errorresponse("ERROR_request_data_not_found")
+    try:
+        result=gtomultiwaysolverequest(data)
+    except Exception as error:
+        print("solvemultiway error:",error)
+        return errorresponse("ERROR_request_data_type_error")
+    return Response({"success": True,"data": result},status.HTTP_200_OK)
 
 
 @api_view(["POST"])
@@ -983,7 +1058,7 @@ def solvenextstreet(request):
         ip_full = _expand(str(data.get("iprange") or ""), boardset)
         if not oop_full or not ip_full:
             return errorresponse("ERROR_request_data_type_error")
-        if len(oop_full) > 400 or len(ip_full) > 400:
+        if len(oop_full) > COMBOLIMIT or len(ip_full) > COMBOLIMIT:
             return errorresponse("ERROR_request_data_type_error")
         pot = float(data.get("pot") or 10)
         stack = float(data.get("stack") or 0)
@@ -999,6 +1074,7 @@ def solvenextstreet(request):
         raisemult = float(data.get("raisemult") or 3.0) if allowraise else 1.0
         iters = int(data.get("iters") or 600)
         iters = max(100, min(iters, 1500))
+        iters=scaleiteration(iters, len(oop_full)*len(ip_full)*len(betfracs))   # 尺寸越多樹越大，迭代等比例減少
         path = [str(a) for a in (data.get("path") or [])]
         if not path:
             return errorresponse("ERROR_request_data_type_error")
@@ -1011,26 +1087,35 @@ def solvenextstreet(request):
         return errorresponse("ERROR_request_data_type_error")
     final_io, final_ii, _ = amounts
 
+    # 這一街開始時的範圍權重（前一街帶下來的；翻牌那一街沒有＝全部 1）。
+    # 重解這一街時要用同樣的起始權重，否則等於假設對手翻牌每手牌都還在，轉牌範圍就不會收窄
+    try:
+        start_oop=comboweight(data.get("oopweight"), oop_full)
+        start_ip=comboweight(data.get("ipweight"), ip_full)
+    except Exception:
+        return errorresponse("ERROR_request_data_type_error")
     E, conflict = _build_eq(oop_full, ip_full, board)
     No, Ni = E.shape
     root = build_tree(E, pot, stack, betfracs, raisemult)
-    _, avg, META, _, _ = cfr_solve(root, No, Ni, pot, conflict, iters)
+    _, avg, META, _, _ = cfr_solve(root, No, Ni, pot, conflict, iters, r_oop0=start_oop, r_ip0=start_ip)
     reach = compute_reach(root, avg, No, Ni, path)
     if reach is None:
         return errorresponse("ERROR_request_data_type_error")
     r_oop, r_ip = reach
+    r_oop=r_oop*start_oop
+    r_ip=r_ip*start_ip
 
     newboard = board + [newcard]
     newboardset = set(newboard)
     newoop, new_r_oop = [], []
     for i, (a, b) in enumerate(oop_full):
-        if a in newboardset or b in newboardset:
+        if a in newboardset or b in newboardset or r_oop[i] < REACHFLOOR:
             continue
         newoop.append((a, b))
         new_r_oop.append(r_oop[i])
     newip, new_r_ip = [], []
     for j, (a, b) in enumerate(ip_full):
-        if a in newboardset or b in newboardset:
+        if a in newboardset or b in newboardset or r_ip[j] < REACHFLOOR:
             continue
         newip.append((a, b))
         new_r_ip.append(r_ip[j])
@@ -1059,6 +1144,7 @@ def solvenextstreet(request):
             "player": "OOP" if p == OOP else "IP",
             "actions": actions,
             "cells": _agg_cells(combos, sig, actions),
+            "combos": combocells(combos, sig),
             "ev": _agg_ev(combos, EVNODE2[nid], actions),
         }
 
@@ -1077,6 +1163,9 @@ def solvenextstreet(request):
             "evip": round(newpot - ev_oop, 3),
             "ooprange": str(data.get("ooprange") or ""),   # 帶著 range 往下，供 river 再抽牌用
             "iprange": str(data.get("iprange") or ""),
+            # 收窄後的權重：下一街（河牌）請求要原樣帶回來，範圍才會沿著翻牌、轉牌的動作一路收窄
+            "oopweight": {a+b: round(float(w), 4) for (a, b), w in zip(newoop, new_r_oop)},
+            "ipweight": {a+b: round(float(w), 4) for (a, b), w in zip(newip, new_r_ip)},
             "nodes": nodes,
         },
     }, status.HTTP_200_OK)
@@ -1112,7 +1201,7 @@ def solveflop(request):
         ip = _expand(str(data.get("iprange") or ""), boardset)
         if not oop or not ip:
             return errorresponse("ERROR_request_data_type_error")
-        if len(oop) > 400 or len(ip) > 400:   # 護欄：避免單請求過大
+        if len(oop) > COMBOLIMIT or len(ip) > COMBOLIMIT:   # 護欄：避免單請求過大
             return errorresponse("ERROR_request_data_type_error")
         pot = float(data.get("pot") or 10)
         stack = float(data.get("stack") or 0)
@@ -1129,6 +1218,7 @@ def solveflop(request):
         raisemult = float(data.get("raisemult") or 3.0) if allowraise else 1.0
         iters = int(data.get("iters") or 600)
         iters = max(100, min(iters, 1500))
+        iters=scaleiteration(iters, len(oop)*len(ip)*len(betfracs))   # 尺寸越多樹越大，迭代等比例減少
         # 背景玩家範圍：新版收 thirdranges（list，最多 7 家＝共 9 人），相容舊的單一 thirdrange。
         bgranges = data.get("thirdranges")
         if not isinstance(bgranges, list):
@@ -1167,6 +1257,7 @@ def solveflop(request):
                 "player": "OOP" if p == OOP else "IP",
                 "actions": actions,
                 "cells": _agg_cells(combos, sig, actions),
+            "combos": combocells(combos, sig),
                 "ev": _agg_ev(combos, evarr, actions),
             }
         return Response({
@@ -1186,7 +1277,13 @@ def solveflop(request):
     E, conflict = _build_eq(oop, ip, board)
     No, Ni = E.shape
     root = build_tree(E, pot, stack, betfracs, raisemult)
-    root, avg, META, U_root, EVNODE = cfr_solve(root, No, Ni, pot, conflict, iters)
+    # 翻前混合頻率（例如 55 只有 40% 跟注）當起始 reach，而不是 0/1 二分
+    try:
+        start_oop=labelweight(data.get("oopweight"), oop)
+        start_ip=labelweight(data.get("ipweight"), ip)
+    except Exception:
+        return errorresponse("ERROR_request_data_type_error")
+    root, avg, META, U_root, EVNODE = cfr_solve(root, No, Ni, pot, conflict, iters, start_oop, start_ip)
 
     valid = ~conflict
     ev_oop = float((U_root*valid).sum()/valid.sum()) if valid.sum() > 0 else 0.0
@@ -1199,6 +1296,7 @@ def solveflop(request):
             "player": "OOP" if p == OOP else "IP",
             "actions": actions,
             "cells": _agg_cells(combos, sig, actions),
+            "combos": combocells(combos, sig),
             "ev": _agg_ev(combos, EVNODE[nid], actions),
         }
 
@@ -1216,5 +1314,184 @@ def solveflop(request):
             "evoop": round(ev_oop, 3),
             "evip": round(pot - ev_oop, 3),
             "nodes": nodes,
+            "oopweight": {a+b: round(float(w), 4) for (a, b), w in zip(oop, start_oop)},
+            "ipweight": {a+b: round(float(w), 4) for (a, b), w in zip(ip, start_ip)},
         },
     }, status.HTTP_200_OK)
+
+
+# ================= TASK-124 第二段：翻前自訂尺寸節點求解 =================
+# 使用者在行動線上打了非標準尺寸（例如 MP 開 3BB、LJ 直接全下 100BB），
+# 預先算好的翻前表沒有這個節點，這裡把「面對這一注的人 vs 下注者」當兩人子賽局現場求解：
+#   面對者：棄牌 / 跟注 / 全下（下注者已全下時只有棄牌 / 跟注）
+#   面對者全下後，下注者：棄牌 / 跟注
+# 翻後用 gtodeepsolve 同一套實現率模型（位置、攻擊者、drag），不計牌的阻擋效應。
+PREFLOPRANKS="AKQJT98765432"
+PREFLOPHANDLIST=[]
+for preflopi in range(13):
+    for preflopj in range(13):
+        if preflopi==preflopj:
+            preflopname=PREFLOPRANKS[preflopi]*2
+        elif preflopi<preflopj:
+            preflopname=PREFLOPRANKS[preflopi]+PREFLOPRANKS[preflopj]+"s"
+        else:
+            preflopname=PREFLOPRANKS[preflopj]+PREFLOPRANKS[preflopi]+"o"
+        if preflopname not in PREFLOPHANDLIST:
+            PREFLOPHANDLIST.append(preflopname)
+PREFLOPCOMBO=np.array([6.0 if len(h)==2 else (4.0 if h.endswith("s") else 12.0) for h in PREFLOPHANDLIST])
+PREFLOPEQUITYPATH=os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),"gtoeqmatrix.json")
+preflopequity=None
+
+
+def preflopequitymatrix():
+    global preflopequity
+    if preflopequity is None:
+        with open(PREFLOPEQUITYPATH,encoding="utf-8") as handle:
+            preflopequity=np.array(json.load(handle),dtype=float)
+    return preflopequity
+
+
+def preflopweight(raw):
+    """前端送來的 {手牌: 權重}；沒給就是全範圍（還沒行動過的人）。"""
+    weight=np.ones(169)
+    if isinstance(raw,dict) and raw:
+        weight=np.zeros(169)
+        for index in range(169):
+            value=raw.get(PREFLOPHANDLIST[index],0)
+            weight[index]=min(max(float(value),0.0),1.0)
+    return weight
+
+
+def preflopwidthweight(width,equity):
+    """手動寬度：依平均勝率排序，取前 width% 的 combo。"""
+    strength=(equity*PREFLOPCOMBO[None,:]).sum(axis=1)/PREFLOPCOMBO.sum()
+    order=np.argsort(-strength)
+    weight=np.zeros(169)
+    target=PREFLOPCOMBO.sum()*width/100.0
+    total=0.0
+    for index in order:
+        if total>=target:
+            break
+        weight[index]=1.0
+        total=total+PREFLOPCOMBO[index]
+    return weight
+
+
+@api_view(["POST"])
+def solvepreflopspot(request):
+    if solveratelimited(request):
+        return Response({
+            "success": False,
+            "data": "ERROR_too_many_requests"
+        },status.HTTP_429_TOO_MANY_REQUESTS)
+    try:
+        data=json.loads(request.body)
+        dead=float(data.get("dead") or 0)
+        herocommitted=float(data.get("herocommitted") or 0)
+        villainbet=float(data.get("villainbet") or 0)
+        stack=float(data.get("stack") or 100)
+        heroipped=data.get("heroip") is True
+        width=float(data.get("villainwidth") or 0)
+        equity=preflopequitymatrix()
+        heroweight=preflopweight(data.get("herorange"))
+        villainweight=preflopweight(data.get("villainrange"))
+        if width>0:
+            villainweight=preflopwidthweight(min(width,100.0),equity)
+        if villainbet<=herocommitted or villainbet>stack or stack>1000 or dead<0:
+            return errorresponse("ERROR_request_data_type_error")
+        if heroweight.sum()<=0 or villainweight.sum()<=0:
+            return errorresponse("ERROR_request_data_type_error")
+    except Exception:
+        return errorresponse("ERROR_request_data_type_error")
+
+    villainallined=villainbet>=stack*0.999
+    # 跟注進翻牌：實現率（同 gtodeepsolve.positionbase：下注 >=5BB 視為 3bet 鍋）
+    if villainbet>=5:
+        herobase=0.93 if heroipped else 0.78
+        villainbase=(0.78 if heroipped else 0.93)+0.08
+    else:
+        herobase=0.95 if heroipped else 0.72
+        villainbase=(0.72 if heroipped else 0.95)+0.06
+    if villainallined:
+        callshare=equity
+    else:
+        drag=0.6
+        weighthero=equity*herobase*(1.0-drag+drag*equity)
+        weightvillain=(1.0-equity)*villainbase*(1.0-drag+drag*(1.0-equity))
+        callshare=weighthero/(weighthero+weightvillain)
+    # 從面對者角度算「從現在起」的淨得失（已投入的視為沉沒）
+    callvalue=callshare*(dead+2*villainbet)-(villainbet-herocommitted)          # [hero,villain]
+    jamwin=np.full((169,169),dead+villainbet+herocommitted)                       # 下注者棄牌
+    jamcalled=equity*(dead+2*stack)-(stack-herocommitted)                        # 下注者跟注
+    villaincallgain=(1.0-equity)*(dead+2*stack)-(stack-villainbet)               # 下注者跟注時自己的淨得失（vs 棄牌＝0）
+    heroprob=heroweight*PREFLOPCOMBO
+    villainprob=villainweight*PREFLOPCOMBO
+    actioncount=2 if villainallined else 3
+    heroregret=np.zeros((169,actioncount))
+    herosum=np.zeros((169,actioncount))
+    villainregret=np.zeros((169,2))
+    villainsum=np.zeros((169,2))
+    ITERATION=1500
+    for iteration in range(1,ITERATION+1):
+        positive=np.maximum(heroregret,0)
+        total=positive.sum(axis=1,keepdims=True)
+        herostrategy=np.where(total>0,positive/np.where(total>0,total,1),1.0/actioncount)
+        positive=np.maximum(villainregret,0)
+        total=positive.sum(axis=1,keepdims=True)
+        villainstrategy=np.where(total>0,positive/np.where(total>0,total,1),0.5)   # [fold,call]
+        villaincall=villainstrategy[:,1]
+        # 面對者各動作的期望（對下注者範圍加權平均）
+        villainnorm=villainprob/villainprob.sum()
+        actionvalue=np.zeros((169,actioncount))
+        actionvalue[:,1]=callvalue@villainnorm
+        if actioncount==3:
+            jammatrix=jamwin*(1.0-villaincall[None,:])+jamcalled*villaincall[None,:]
+            actionvalue[:,2]=jammatrix@villainnorm
+        nodevalue=(herostrategy*actionvalue).sum(axis=1,keepdims=True)
+        heroregret=np.maximum(heroregret+(actionvalue-nodevalue),0)
+        herosum=herosum+iteration*herostrategy
+        if actioncount==3:
+            # 下注者面對全下：對手範圍＝面對者選全下的那部分
+            jamreach=heroprob*herostrategy[:,2]
+            if jamreach.sum()>0:
+                callgain=villaincallgain.T@(jamreach/jamreach.sum())
+                villainvalue=np.stack([np.zeros(169),callgain],axis=1)
+                villainnode=(villainstrategy*villainvalue).sum(axis=1,keepdims=True)
+                villainregret=np.maximum(villainregret+(villainvalue-villainnode),0)
+                villainsum=villainsum+iteration*jamreach.sum()*villainstrategy
+    herofinal=herosum/herosum.sum(axis=1,keepdims=True)
+    actionname=["fold","call","raise"]
+    frequencymap={}
+    raiselist=[]
+    calllist=[]
+    for index in range(169):
+        if heroweight[index]<=0:
+            continue
+        item={}
+        for actionindex in range(actioncount):
+            item[actionname[actionindex]]=round(float(herofinal[index,actionindex])*100,1)
+        frequencymap[PREFLOPHANDLIST[index]]=item
+        best=max(item,key=item.get)
+        if best=="raise":
+            raiselist.append(PREFLOPHANDLIST[index])
+        if best=="call":
+            calllist.append(PREFLOPHANDLIST[index])
+    villaincallmap={}
+    if actioncount==3:
+        villaintotal=villainsum.sum(axis=1)
+        for index in range(169):
+            if villainweight[index]>0 and villaintotal[index]>0:
+                villaincallmap[PREFLOPHANDLIST[index]]=round(float(villainsum[index,1]/villaintotal[index])*100,1)
+    return Response({
+        "success": True,
+        "data": {
+            "raise": raiselist,
+            "call": calllist,
+            "frequencymap": frequencymap,
+            "villaincall": villaincallmap,
+            "villaincombo": round(float(villainprob.sum()),1),
+            "villainpercent": round(float(villainprob.sum()/1326*100),1),
+            "allin": villainallined,
+            "iteration": ITERATION
+        }
+    },status.HTTP_200_OK)

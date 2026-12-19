@@ -1,3 +1,88 @@
+.handdetailheader {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.handdetailtoolbar {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+}
+
+.handdetailnavigation {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.handdetailactionlist {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.handdetailnavigation > a,
+.handdetailactionlist > input,
+.handdetailactionlist > a {
+    min-width: 0;
+    padding-right: 8px;
+    padding-left: 8px;
+    white-space: nowrap;
+}
+
+.handdetailtoolbar a:focus-visible,
+.handdetailtoolbar input:focus-visible {
+    outline: 2px solid #34d399;
+    outline-offset: 4px;
+}
+
+.handdetailtotalpot {
+    grid-column: 1 / -1;
+}
+
+@media (min-width: 768px) {
+    .handdetailtoolbar,
+    .handdetailnavigation,
+    .handdetailactionlist {
+        display: flex;
+        flex-wrap: wrap;
+    }
+
+    .handdetailtoolbar {
+        flex-direction: row;
+    }
+
+    .handdetailnavigation > a,
+    .handdetailactionlist > input,
+    .handdetailactionlist > a {
+        flex-shrink: 0;
+        padding-right: 16px;
+        padding-left: 16px;
+    }
+
+    .handdetailtotalpot {
+        grid-column: auto;
+    }
+}
+
+@media (min-width: 1280px) {
+    .handdetailheader {
+        flex-direction: row;
+        align-items: flex-end;
+        justify-content: space-between;
+    }
+
+    .handdetailheader > :first-child {
+        flex-shrink: 0;
+    }
+
+    .handdetailtoolbar {
+        justify-content: flex-end;
+    }
+}
+
 /* .pt-card-rabbit {
 	overflow: hidden;
 } */

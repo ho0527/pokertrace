@@ -63,19 +63,17 @@ function verifytimeout(){
 }
 
 if(!token){
-	showfailed(staffverifytext("missing","缺少驗證連結，請從邀請信件點選連結"))
+	ptresourceback("ERROR_verifytoken_invalid","index.html")
 }else{
 	let watchdog=setTimeout(verifytimeout,15000)
 	ajax("GET",AJAXURL+"verifystaff/"+token,function(event,data){
 		clearTimeout(watchdog)
 		if(data["success"]){
 			showsuccess(data["data"])
+		}else if(data["data"]=="ERROR_verifytoken_invalid"){
+			ptresourceback(data["data"],"index.html")
 		}else{
-			let msg=staffverifytext("faileddesc","此連結無效或已過期。")
-			if(data["data"]=="ERROR_verifytoken_invalid"){
-				msg=staffverifytext("invalid","驗證連結無效或已過期")
-			}
-			showfailed(msg)
+			showfailed(staffverifytext("faileddesc","此連結無效或已過期。"))
 		}
 	},null,[
 		["Authorization","Bearer "+weblsget(WEBLSNAME+"token")]

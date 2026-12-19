@@ -106,7 +106,7 @@ let FSTXT={
 let FSNODEORDER=["oop_root","ip_vs_bet","ip_vs_check","oop_vs_bet"]
 let FSBETS=[0.33,0.5,0.66,0.75,1.0,1.25,1.5,2.0]   // 含 overbet；後端 build_tree 接受任意比例
 
-let fsstate={ betsizes:[0.66], allowraise:true, data:null, node:"oop_root", selected:"", terminal:false, terminalaction:"", board:["As","Kh","7c"] }
+let fsstate={ betsizes:[0.33,0.66,1.25], allowraise:true, data:null, node:"oop_root", selected:"", terminal:false, terminalaction:"", board:["As","Kh","7c"] }
 let fspath=[]
 
 function fstext(key){
@@ -134,6 +134,20 @@ function fsactionlabel(a){
 // 節點分頁標籤：oop_root / ip_vs_check / ip_vs_bet33 / oop_vs_raise100 ...
 function fsnodelabel(name){
 	let t=FSTXT[LANGUAGE]||FSTXT.zhtw
+	if(fsstate.data&&fsstate.data.root&&/^m\d+$/.test(name)){
+		// 多人節點：第一個行動，或「面對上一個動作」
+		// 面對的是這條街最後一個下注 / 加注；都沒有就是面對過牌
+		let label=gtotext("deep_multiwayfirst")
+		if(name!=fsstate.data.root&&fspath.length){
+			let facing="check"
+			for(let i=0;i<fspath.length;i=i+1){
+				let action=fspath[i].action
+				if(action.indexOf("bet")==0||action=="raise"||action=="allin"){ facing=action }
+			}
+			label="vs "+fsactionlabel(facing)
+		}
+		return label
+	}
 	if(name=="oop_root"){
 		// 先查 TRANSLATE（gtopage.fs_nodetab_oop_root），查無才 fallback 到內嵌的 FSTXT.nodetab
 		let text=gtotext("fs_nodetab_oop_root")
@@ -408,7 +422,36 @@ function fsrenderlegend(actions){
 // ============== Wizard：像 GTO Wizard 一樣一步步選動作，往下走這棵樹 ==============
 // 樹的形狀固定（見 gtosolvecore.build_tree / backend/api/gto.py build_tree），
 // 所以「選了這個動作，下一個節點叫什麼名字」可以直接用命名規則算出來，不用後端額外給。
+// 起始節點：多人求解（solvemultiway）的節點名稱是 m0、m1…，起點由結果帶；兩人樹固定 oop_root
+function fsrootnode(){
+	let root="oop_root"
+	if(fsstate.data&&fsstate.data.root){ root=fsstate.data.root }
+	return root
+}
+
+// 多人求解的節點自己帶 children（每個動作的去向），不用命名規則推
+function fsnodeedge(name,action){
+	let edge=null
+	let node=fsstate.data&&fsstate.data.nodes?fsstate.data.nodes[name]:null
+	if(node&&node.children){ edge=node.children[action]||null }
+	return edge
+}
+
+// 這條街打完後還能不能發下一張：多人看終局還剩幾個人，兩人樹看是不是有人蓋牌
+function fscannextstreet(){
+	let canned=false
+	if(fsstate.terminal&&fsstate.data&&(fsstate.data.board||[]).length<5){
+		canned=fsstate.terminalaction!="fold"
+		let last=fspath[fspath.length-1]
+		let edge=last?fsnodeedge(last.from,last.action):null
+		if(edge&&edge.active){ canned=edge.active.length>=2 }
+	}
+	return canned
+}
+
 function fsnextnodename(name,action){
+	let edge=fsnodeedge(name,action)
+	if(edge){ return edge.to }
 	if(action=="check"){
 		if(name=="oop_root"){ return "ip_vs_check" }
 		return null   // ip_vs_check 選 check → 雙方過牌，直接攤牌
@@ -437,7 +480,7 @@ let fsstreetstack=[]   // 跨街「上一步」用：每往下一街（轉牌/�
 
 function fswizardreset(){
 	fspath=[]
-	fsstate.node="oop_root"
+	fsstate.node=fsrootnode()
 	fsstate.terminal=false
 	fsstate.terminalaction=""
 	fsstate.selected=""
@@ -451,12 +494,13 @@ function fswizardfullreset(){
 function fswizardnext(action){
 	let data=fsstate.data
 	let to=fsnextnodename(fsstate.node,action)
+	let seat=data.nodes[fsstate.node]?data.nodes[fsstate.node].seat:undefined
 	if(to&&data.nodes[to]){
-		fspath.push({ from:fsstate.node, action:action, to:to })
+		fspath.push({ from:fsstate.node, action:action, to:to, seat:seat })
 		fsstate.node=to
 		fsstate.terminal=false
 	}else{
-		fspath.push({ from:fsstate.node, action:action, to:null })
+		fspath.push({ from:fsstate.node, action:action, to:null, seat:seat })
 		fsstate.terminal=true
 		fsstate.terminalaction=action
 	}
@@ -483,7 +527,7 @@ function fswizardback(){
 		return
 	}
 	fspath.pop()
-	fsstate.node=fspath.length?fspath[fspath.length-1].to:"oop_root"
+	fsstate.node=fspath.length?fspath[fspath.length-1].to:fsrootnode()
 	fsstate.terminal=false
 	fsstate.terminalaction=""
 	fsstate.selected=""
@@ -515,7 +559,66 @@ function fsadvancestreet(){
 	},fsstate.data.board)
 }
 
+// 多人：剩下的人沿路每一步的頻率乘進起始權重，連同新的一張牌再解一次
+function fsrequestnextstreetmultiway(newcard){
+	let data=fsstate.data
+	let last=fspath[fspath.length-1]
+	let edge=fsnodeedge(last.from,last.action)
+	let playerlist=[]
+	for(let k=0;k<edge.active.length;k=k+1){
+		let seat=edge.active[k]
+		let weight={}
+		let start=data.startweight[seat]||{}
+		for(let combo in start){
+			let value=start[combo]
+			for(let i=0;i<fspath.length;i=i+1){
+				if(fspath[i].seat==seat){
+					let node=data.nodes[fspath[i].from]
+					let index=node.actions.indexOf(fspath[i].action)
+					let strategy=node.combos[combo]
+					if(strategy){ value=value*(strategy[index]||0)/100 }
+				}
+			}
+			if(value>0.0001){ weight[combo]=Math.round(value*10000)/10000 }
+		}
+		playerlist.push({ "seat":seat, "range":data.ranges[seat], "weight":weight })
+	}
+	let body={
+		"board":data.board.concat([newcard]),
+		"players":playerlist,
+		"pot":edge.pot,
+		"stack":edge.stack,
+		"betsizes":data.betsizes,
+		"raise":data.raise
+	}
+	ajax("POST",AJAXURL+"solvemultiway",function(event,result){
+		if(result&&result["success"]&&result["data"]){
+			fsstreetstack.push({
+				data:fsstate.data, path:fspath, node:fsstate.node,
+				terminal:fsstate.terminal, terminalaction:fsstate.terminalaction,
+			})
+			fsstate.data=result["data"]
+			fspath=[]
+			fsstate.node=fsrootnode()
+			fsstate.terminal=false
+			fsstate.terminalaction=""
+			fsstate.selected=""
+			fsrenderwizard()
+			fsrendermatrixwrap()
+			fsrenderdetail()
+		}else{
+			pttoast(fstext("errfail"),"error")
+		}
+	},JSON.stringify(body),[
+		["Content-Type","application/json"]
+	],{timeout:90000})
+}
+
 function fsrequestnextstreet(newcard){
+	if(fsstate.data&&fsstate.data.root&&fspath.length){
+		fsrequestnextstreetmultiway(newcard)
+		return
+	}
 	// range 優先用「載入的結果自己帶的」（批次結果或前一街往下帶的），沒有才退回進階輸入框
 	let oop=fsstate.data.ooprange||(domgetid("fsooprange")?domgetid("fsooprange").value:"")||""
 	let ip=fsstate.data.iprange||(domgetid("fsiprange")?domgetid("fsiprange").value:"")||""
@@ -532,6 +635,9 @@ function fsrequestnextstreet(newcard){
 		path:fspath.map(function(e){ return e.action }),
 		newcard:newcard,
 	}
+	// 轉牌結果帶回來的收窄權重，抽河牌時原樣送回（翻牌那一街沒有，後端當全部 1）
+	if(fsstate.data.oopweight){ body["oopweight"]=fsstate.data.oopweight }
+	if(fsstate.data.ipweight){ body["ipweight"]=fsstate.data.ipweight }
 	let button=domgetid("fswizardback")
 	ajax("POST",AJAXURL+"solvenextstreet",function(event,data){
 		if(data&&data["success"]&&data["data"]){
@@ -553,7 +659,7 @@ function fsrequestnextstreet(newcard){
 		}
 	},JSON.stringify(body),[
 		["Content-Type","application/json"]
-	],{timeout:60000})
+	],{timeout:90000})
 }
 
 function fsterminaltext(){
@@ -605,7 +711,7 @@ function fsrenderwizard(){
 	let body=""
 	if(fsstate.terminal){
 		let advance=""
-		if(fsstate.terminalaction!="fold"&&(data.board||[]).length<5){
+		if(fscannextstreet()){
 			advance=`<input type="button" class="gtotreectl mt-2" id="fsadvancestreet" value="${fsadvancestreetlabel()}">`
 		}
 		body=`<div class="mt-3 text-sm font-bold text-emerald-300">${fsterminaltext()}</div>${advance}`
@@ -628,6 +734,12 @@ function fsrenderwizard(){
 	if(reset){ reset.addEventListener("click",function(){ fswizardreset(); fsrenderwizard(); fsrendermatrixwrap(); fsrenderdetail() }) }
 	let advancebtn=domgetid("fsadvancestreet")
 	if(advancebtn){ advancebtn.addEventListener("click",function(){ fsadvancestreet() }) }
+	// TASK-124 A 案：翻後接在翻前行動線後面時，翻後每一步也要畫進座位卡列
+	// 翻後接在翻前行動線後面時，用翻前同一套動作卡／矩陣／圖例重繪（這裡的 #fsresult 不顯示）
+	if(typeof gtodeep!="undefined"&&gtodeep.postflop){
+		gtodeeprender()
+		gtorendergrid()
+	}
 	if(!fsstate.terminal){
 		let node=data.nodes[fsstate.node]
 		let stats=fsactionstats(node)
@@ -754,7 +866,9 @@ function fsloadinputs(){
 		if(!raw){ return null }
 		let s=JSON.parse(raw)
 		if(!s){ return null }
-		if(Array.isArray(s.betsizes)&&s.betsizes.length){ fsstate.betsizes=s.betsizes.slice(0,4) }
+		// 舊版預設只有 66% 一檔，存下來的這份不沿用，改用新的三檔預設
+		let legacyed=s.betsizes&&s.betsizes.length==1&&s.betsizes[0]==0.66
+		if(Array.isArray(s.betsizes)&&s.betsizes.length&&!legacyed){ fsstate.betsizes=s.betsizes.slice(0,4) }
 		if(typeof s.allowraise=="boolean"){ fsstate.allowraise=s.allowraise }
 		if(domgetid("fspot")&&s.pot){ domgetid("fspot").value=s.pot }
 		if(domgetid("fsstack")&&s.stack){ domgetid("fsstack").value=s.stack }
@@ -812,7 +926,7 @@ function fssolve(){
 		}
 	},JSON.stringify(body),[
 		["Content-Type","application/json"]
-	],{timeout:60000})
+	],{timeout:90000})
 }
 
 function fsapplylanguage(){

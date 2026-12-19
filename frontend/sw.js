@@ -7,8 +7,8 @@
 //  - API 請求、非 GET、跨來源（CDN）：一律直接走網路，不快取
 // 改版時把 CACHEVERSION 加一，activate 會清掉舊快取。
 
-const CACHEVERSION="pokertrace-v9"
-const OFFLINE_URL = "offline.html"
+const CACHEVERSION="pokertrace-v11"
+const OFFLINEURL="offline.html"
 
 // 預先快取的核心資源（相對於 SW scope，即 frontend/）
 const PRECACHE = [
@@ -104,7 +104,7 @@ self.addEventListener("fetch", function(event){
 				return response
 			}).catch(function(){
 				return caches.match(request).then(function(cached){
-					return cached || caches.match(OFFLINE_URL)
+					return cached || caches.match(OFFLINEURL)
 				})
 			})
 		)
@@ -144,6 +144,49 @@ self.addEventListener("fetch", function(event){
 				return cached
 			})
 			return cached || network
+		})
+	)
+})
+
+self.addEventListener("push",function(event){
+	let data={}
+	if(event.data){
+		try{
+			data=event.data.json()
+		}catch(error){
+			data={"body": event.data.text()}
+		}
+	}
+	let title=data["title"]||"PokerTrace"
+	let options={
+		"body": data["body"]||"",
+		"icon": data["icon"]||"../material/icon/icon192.png",
+		"badge": data["badge"]||"../material/icon/icon192.png",
+		"data": {
+			"url": data["url"]||"notification.html"
+		}
+	}
+	event.waitUntil(self.registration.showNotification(title,options))
+})
+
+self.addEventListener("notificationclick",function(event){
+	event.notification.close()
+	let relativeurl=(event.notification.data&&event.notification.data["url"])||"notification.html"
+	if(relativeurl.indexOf(":")>=0||relativeurl.indexOf("//")>=0||relativeurl.indexOf("\\")>=0){
+		relativeurl="notification.html"
+	}
+	let targeturl=new URL(relativeurl,self.registration.scope).href
+	event.waitUntil(
+		clients.matchAll({"type": "window","includeUncontrolled": true}).then(function(clientlist){
+			for(let i=0;i<clientlist.length;i=i+1){
+				let client=clientlist[i]
+				if(new URL(client.url).origin==self.location.origin&&"focus" in client){
+					return client.navigate(targeturl).then(function(){
+						return client.focus()
+					})
+				}
+			}
+			return clients.openWindow(targeturl)
 		})
 	)
 })

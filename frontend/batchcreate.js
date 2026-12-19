@@ -822,6 +822,12 @@ function loadseriescontext(){
 	if(!attachseriesid){
 		return
 	}
+	if(!ptresourceid(attachseriesid)){
+		if(weblsget(WEBLSNAME+"signin")){
+			ptresourceback("ERROR_series_not_found","serieslist.html")
+		}
+		return
+	}
 	// 已在某個系列賽裡 → 隱藏「新建系列賽」相關欄位
 	let n=domgetid("b-seriesname")
 	if(n&&n.closest("label")){
@@ -834,6 +840,8 @@ function loadseriescontext(){
 	ajax("GET",AJAXURL+"getseries/"+attachseriesid,function(event,data){
 		if(data["success"]&&data["data"]){
 			innertext("#pagehint",batchtext("intoseries").replace("{n}",data["data"]["name"]||""),false)
+		}else if(!ptresourceback(data["data"],"serieslist.html")){
+			pttoast(data["data"]||"NETWORK_ERROR","error")
 		}
 	},null,[["Authorization","Bearer "+weblsget(WEBLSNAME+"token")]])
 }

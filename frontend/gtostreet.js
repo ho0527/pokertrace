@@ -21,10 +21,15 @@ function gtostreetapply(){
 	let pre=domgetid("gtostreetpreflop")
 	let flop=domgetid("gtostreetflop")
 	if(pre){ pre.style.display=gtostreet=="preflop"?"block":"none" }
+	// 情境設定只作用在翻前參考範圍，翻後分頁不顯示設定鈕
+	let settingopen=domgetid("gtosettingopen")
+	if(settingopen){ settingopen.style.display=gtostreet=="preflop"?"":"none" }
 	if(flop){ flop.style.display=gtostreet=="flop"?"block":"none" }
 	let btns=document.querySelectorAll("[data-gtostreet]")
 	for(let i=0;i<btns.length;i=i+1){
-		btns[i].classList.toggle("gtooptactive",btns[i].getAttribute("data-gtostreet")==gtostreet)
+		let actived=btns[i].getAttribute("data-gtostreet")==gtostreet
+		btns[i].classList.toggle("rangetabactive",actived)
+		btns[i].setAttribute("aria-selected",actived?"true":"false")
 	}
 }
 

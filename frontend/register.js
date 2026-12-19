@@ -104,11 +104,6 @@ if(!weblsget(WEBLSNAME+"signin")){
 	href("signin.html")
 }
 
-if(!sessionid){
-	pttoast(rt("missingsessionid"),"error")
-	href("sessionlist.html")
-}
-
 domgetid("back").href="session.html?id="+sessionid
 // 掃描頁帶場次進去: 手動輸入入場編號時可直接預選這一場, 不用再挑。
 domgetid("scanlink").href="scan.html?sessionid="+encodeURIComponent(sessionid)
@@ -841,12 +836,21 @@ function searchusers(){
 }
 
 function loadregistrations(){
+	if(!ptresourceid(sessionid)){
+		if(weblsget(WEBLSNAME+"signin")){
+			ptresourceback("ERROR_session_not_found")
+		}
+		return
+	}
 	ajax("GET",AJAXURL+"getsessionregistrationlist/"+sessionid,function(event,data){
 		if(!data["success"]){
-			pttoast(pterror(data["data"]||"載入失敗"),"error")
+			if(!ptsessionfeatureback(data["data"],sessionid)){
+				pttoast(data["data"]||"載入失敗","error")
+			}
 			return
 		}
 
+		ptshowresourceback()
 		let row=data["data"]
 		tables=row["tables"]||[]
 		advancetargets=row["advancetargets"]||[]
@@ -1255,7 +1259,7 @@ function renderregistrationlist(){
 						<select class="seatinput text-center w-full bg-zinc-700 text-white rounded px-2 py-1 text-xs" data-id="${r["id"]}" data-field="tableid">${tableoptions(r["tableid"])}</select>
 						<select class="seatinput text-center w-full bg-zinc-700 text-white rounded px-2 py-1 text-xs" data-id="${r["id"]}" data-field="seatno">${seatoptions(r["seatno"],r["tableid"],r["id"])}</select>
 					</div>
-					<input type="number" class="seatinput w-full bg-zinc-700 text-white rounded px-2 py-1 text-xs" data-id="${r["id"]}" data-field="startchip" data-bestchip="${r["bestadvancechip"]||0}" inputmode="numeric" value="${r["startchip"]||startchip}">
+					<input type="number" class="seatinput w-full bg-zinc-700 text-white rounded px-2 py-1 text-xs" data-id="${r["id"]}" data-field="startchip" data-bestchip="${r["bestadvancechip"]||0}" inputmode="numeric" value="${(unifiedhandrecord&&int(r["latestchip"]||0)>0)?int(r["latestchip"]):(r["startchip"]||startchip)}">
 				`
 				// 「記錄手牌」連結目前刻意不顯示；若未來要恢復，需在這裡重新加回產生碼（連到 newedithand.html?tableid=...&seatno=...&playerid=...）。
 				if(r["timerstatus"]=="eliminated"){

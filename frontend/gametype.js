@@ -56,6 +56,9 @@ const GAMETYPETEXT={
 		"newname": "New Game",
 		"newdescription": "新遊戲",
 		"newcode": "NEW",
+		"newruledetail": "請描述這個遊戲的基本規則。",
+		"newwintitle": "勝負判定",
+		"newwindetail": "請描述底池如何判定與分配。",
 		"required": "請填英文名稱、中文名稱與代碼",
 		"saved": "遊戲類型已儲存",
 		"deleted": "遊戲類型已刪除",
@@ -103,6 +106,9 @@ const GAMETYPETEXT={
 		"newname": "New Game",
 		"newdescription": "新遊戲",
 		"newcode": "NEW",
+		"newruledetail": "Describe the basic rules of this game.",
+		"newwintitle": "Determine Winner",
+		"newwindetail": "Describe how the pot is awarded and split.",
 		"required": "English name, Chinese name, and code are required",
 		"saved": "Game type saved",
 		"deleted": "Game type deleted",
@@ -190,8 +196,8 @@ function gametypecurrent(){
 
 function gametypenewflow(){
 	return [
-		{ "kind": "rule","title": gametypetext("newgame"),"detail": "請描述這個遊戲的基本規則。","cardcount": 0,"actionfrom": "","condition": "" },
-		{ "kind": "win","title": "勝負判定","detail": "請描述底池如何判定與分配。","cardcount": 0,"actionfrom": "","condition": "" }
+		{ "kind": "rule","title": gametypetext("newgame"),"detail": gametypetext("newruledetail"),"cardcount": 0,"actionfrom": "","condition": "" },
+		{ "kind": "win","title": gametypetext("newwintitle"),"detail": gametypetext("newwindetail"),"cardcount": 0,"actionfrom": "","condition": "" }
 	]
 }
 

@@ -504,7 +504,7 @@ function bcloadhands(){
 			}else{
 				bcnotice("")
 			}
-		}else{
+		}else if(!data||!ptsessionfeatureback(data["data"],bcsessionid)){
 			bcnotice(bctext("noticeclosed"))
 		}
 	})
@@ -648,9 +648,8 @@ bcapplytexts()
 bcinitskin()
 bcinitbbtoggle()
 
-if(!bcsessionid){
-	bcnotice(bctext("noticenosession"))
-	bcstatus(bctext("statusnosession"),false)
+if(!ptresourceid(bcsessionid)){
+	ptsessionfeatureback("ERROR_session_not_found",bcsessionid)
 }else{
 	bcloadhands()
 	bcconnectws()

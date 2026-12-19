@@ -179,7 +179,7 @@ function scangoto(value){
 			if(s){
 				target=target+"sessionid="+encodeURIComponent(s)+"&"
 			}
-			target=target+"r="+encodeURIComponent(r)
+			target=target+"r="+encodeURIComponent(r)+"&from=scan"
 		}
 	}catch(error){
 		target=""
@@ -349,7 +349,7 @@ onclick("#scanmanualgo",function(element,event){
 		pttoast(scantext("manualempty"),"warning")
 	}else{
 		scanstop()
-		href("checkin.html?sessionid="+encodeURIComponent(manualsessionid)+"&entry="+encodeURIComponent(manual))
+		href("checkin.html?sessionid="+encodeURIComponent(manualsessionid)+"&entry="+encodeURIComponent(manual)+"&from=scan")
 	}
 })
 
@@ -363,7 +363,6 @@ if(domgetid("scanmanualinput")&&scantext("manualentrylabel")!="manualentrylabel"
 if(SCANURLSESSIONID&&domgetid("scanback")){
 	domgetid("scanback").href="register.html?sessionid="+encodeURIComponent(SCANURLSESSIONID)
 }
-scanloadsessionlist()
 if(SCANPLAYERMODE){
     const HEADING=document.querySelector("h1")
     HEADING.removeAttribute("data-i18n")
@@ -384,4 +383,38 @@ if(SCANPLAYERMODE){
         }
     })
 }
-scanstart()
+
+function scaninit(){
+	if(!weblsget(WEBLSNAME+"signin")){
+		return
+	}
+	if(!SCANURLSESSIONID&&!SCANPLAYERMODE){
+		ptshowresourceback()
+		scanloadsessionlist()
+		scanstart()
+		return
+	}
+	let fallback="scan.html"
+	if(SCANPLAYERMODE){
+		fallback="sessionlist.html"
+	}
+	if(!ptresourceid(SCANURLSESSIONID)){
+		ptresourceback("ERROR_session_not_found",fallback)
+		return
+	}
+	ajax("GET",AJAXURL+"getsession/"+SCANURLSESSIONID,function(event,data){
+		if(data["success"]){
+			ptshowresourceback()
+			scanloadsessionlist()
+			scanstart()
+		}else if(!ptresourceback(data["data"],fallback)){
+			pttoast(data["data"]||scantext("sessionfail"),"error")
+			scanloadsessionlist()
+			scanstart()
+		}
+	},null,[
+		["Authorization","Bearer "+weblsget(WEBLSNAME+"token")]
+	])
+}
+
+scaninit()

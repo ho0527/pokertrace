@@ -34,3 +34,10 @@ try:
 	startscheduler()
 except Exception as error:
 	print("[asgi] scheduler not started: %s"%error)
+
+# 翻前多街試算使用檔案佇列與單一背景執行緒；多個 Uvicorn worker 會透過檔案鎖選出唯一消費者。
+try:
+	from api.preflopsolver import start_preflop_worker
+	start_preflop_worker()
+except Exception as error:
+	print("[asgi] preflop solver worker not started: %s"%error)

@@ -294,3 +294,95 @@
 .bc-upcards.below {
 	top: calc(100% + 4px);
 }
+
+/* 座位與勝率保留內容安全範圍，短視窗可捲動。 */
+.hr-top,
+.hr-controls {
+    flex-shrink: 0;
+}
+
+.hr-stage {
+    align-items: safe center;
+    min-height: 0;
+    overflow-x: hidden;
+    scrollbar-gutter: stable;
+}
+
+.hr-stage .bc-tablewrap {
+    flex-shrink: 0;
+    max-height: none;
+}
+
+.bc-equity {
+    position: relative;
+    bottom: auto;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    width: max-content;
+    max-width: 144px;
+    margin-top: 4px;
+    white-space: normal;
+}
+
+.bc-seatpos.edgeleft .bc-equity {
+    left: 0;
+    transform: none;
+}
+
+.bc-seatpos.edgeright .bc-equity {
+    left: 100%;
+    transform: translateX(-100%);
+}
+
+.bc-outs {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    column-gap: 4px;
+    width: 100%;
+    margin-left: 0;
+    padding-left: 0;
+    border-left: 0;
+}
+
+.bc-potburns {
+    flex-direction: row-reverse;
+    isolation: isolate;
+}
+
+.bc-burncard {
+    margin-left: 0;
+    margin-right: -13px;
+}
+
+.bc-burncard:first-child {
+    margin-right: 0;
+}
+
+.bc-burncard.shown {
+    z-index: auto;
+}
+
+@media (max-width: 640px) {
+    .potside-right .bc-potgroup,
+    .potside-left .bc-potgroup {
+        left: 50%;
+        top: calc(50% + 64px);
+    }
+
+    .potside-right .bc-sidepotwrap,
+    .potside-left .bc-sidepotwrap {
+        left: 50%;
+        top: calc(50% + 128px);
+    }
+
+    .bc-equity {
+        max-width: 128px;
+    }
+
+    .bc-burncard {
+        margin-left: 0;
+        margin-right: -10px;
+    }
+}

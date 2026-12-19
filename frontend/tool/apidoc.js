@@ -186,6 +186,7 @@ function handfields(){
 		SUB("bigblind","int","大盲。","Big blind."),
 		SUB("ante","int","前注。","Ante."),
 		SUB("totalpot","int","總底池。","Total pot."),
+		SUB("quicknetchange","object","快速手牌各座位的淨增減；未記錄座位會省略，明確的 0 仍代表有參與。","Per-seat net changes for quickhand; unrecorded seats are omitted, and an explicit 0 still counts as participation."),
 		SUB("ps","string","備註。","Notes."),
 		SUB("createtime","string","建立時間。","Creation time.")
 	]
@@ -1934,6 +1935,7 @@ const APICATEGORIES=[
 				response: [R("data","object[]","手牌陣列。","Array of hands.",[
 					R("seatingdata","object[]","座位資料。","Seating data.",[SUB("seatno","int","座位號。","Seat number."),SUB("name","string","玩家名稱。","Player name."),SUB("chip","int","籌碼量。","Chip amount."),SUB("sessionplayerid","int","報名玩家 id。","Registered player id.")]),
 					R("bittingdata","object[]","下注資料。","Betting data.",[SUB("seatno","int","座位號。","Seat number."),SUB("street","string","街道：preflop / flop / turn / river。","Street: preflop / flop / turn / river."),SUB("action","string","動作：fold / call / raise / check / allin。","Action: fold / call / raise / check / allin."),SUB("amount","int","金額。","Amount.")]),
+					SUB("quicknetchange","object","快速結果紀錄；以座位號字串為鍵，值為淨增減整數，明確的 0 也代表有參與。","Quick result map keyed by seat-number strings; values are signed integer net changes, and an explicit 0 still counts as participation."),
 					R("result","object","結果。","Result.",[SUB("winners","int[]","贏家座位號。","Winning seat numbers."),R("winnerprice","object","各贏家分得彩池；以座位號為鍵。","Pot won by each winner, keyed by seat number.",[SUB("<贏家座位號>","int","該座位分得的彩池。","Pot won by that seat.")])]),
 					SUB("canedit","bool","是否可編輯。","Whether editable.")
 				])],
@@ -1967,7 +1969,7 @@ const APICATEGORIES=[
 						SUB("name","string","玩家名稱。","Player name."),
 						SUB("chip","int","籌碼量。","Chip amount.")
 					],ex: [{ seatno: 1,name: "Bob",chip: 30000 },{ seatno: 5,name: "Me",chip: 28000 }] }),
-					P("recordtype","string",false,"hand / stackadjustment / brokenhand。","hand / stackadjustment / brokenhand.",{ ex: "hand" }),
+					P("recordtype","string",false,"hand / quickhand / stackadjustment / brokenhand；quickhand 是以淨增減為主的結果紀錄。","hand / quickhand / stackadjustment / brokenhand; quickhand is a result record centered on net changes.",{ ex: "hand" }),
 					P("exceptiontype","string",false,"recordtype 非 hand 時必填。","Required when recordtype is not hand.",{ ex: "" }),
 					P("handcard","object",false,"自家底牌 { card1, card2 }。","Own hole cards { card1, card2 }.",{ ex: { card1: "As",card2: "Kd" } }),
 					P("boardcard","object",false,"公共牌 { flop, turn, river }。","Board { flop, turn, river }.",{ ex: { flop: ["Qs","Js","2c"],turn: "",river: "" } }),
@@ -1977,6 +1979,7 @@ const APICATEGORIES=[
 					P("winner","object",false,"贏家資料。","Winner data.",{ ex: {} }),
 					P("winnerprice","object",false,"各贏家分得的彩池。","Pot won by each winner.",{ ex: {} }),
 					P("adjustments","object",false,"籌碼調整資料（stackadjustment 用）。","Chip-adjustment data (for stackadjustment).",{ ex: {} }),
+					P("quicknetchange","object",false,"quickhand 專用；以座位號字串為鍵，值是帶正負號的整數，0 代表有參與且持平。明確值會優先作為該座位結果，牌局細節可不填。","For quickhand only; keys are seat-number strings and values are signed integers. 0 means played and broke even. Explicit values determine that seat's result, while hand details may be omitted.",{ ex: { "1": 800,"2": -800,"3": 0 } }),
 					P("smallblind","int",false,"小盲。","Small blind.",{ ex: 100 }),
 					P("bigblind","int",false,"大盲。","Big blind.",{ ex: 200 }),
 					P("ante","int",false,"前注。","Ante.",{ ex: 200 }),
@@ -2004,6 +2007,7 @@ const APICATEGORIES=[
 				auth: AUTHOWNER,
 				params: [
 					pathparam("handid","手牌 id。","Hand id.",9001),
+					P("quicknetchange","object",false,"quickhand 的座位淨增減對照；讀取與編輯會保留明確的零值。","Seat net-change map for quickhand; reads and edits preserve explicit zero values.",{ ex: { "1": 800,"2": -800,"3": 0 } }),
 					P("ps","string",false,"備註。","Notes.",{ ex: "" }),
 					P("note","string",false,"私人筆記。","Private note.",{ ex: "" }),
 					P("blindlevel","string",false,"級別標籤。","Level label.",{ ex: "L3" }),
@@ -2191,6 +2195,29 @@ const APICATEGORIES=[
 				errors: [ETOKEN,ERR("400","ERROR_request_data_not_found / ERROR_request_data_type_error","資料缺失或運算失敗。","Data missing or computation failed.")]
 			},
 			{
+				id: "solvepreflopspot",method: "POST",path: "/solvepreflopspot",title: { z: "翻牌前自訂尺寸節點解算",e: "Preflop custom-size spot solver" },
+				desc: { z: "建議範圍參考的行動線打了非標準加注尺寸時，現場求解「面對這一注的人 vs 下注者」的兩人子賽局：面對者棄牌／跟注／全下，面對者全下後下注者棄牌／跟注。用 169 類起手牌勝率矩陣與翻後實現率模型，不計牌的阻擋效應。無需登入，與 /solveflop 共用速率限制。",e: "When the range tool's action line uses a non-standard raise size, solves the heads-up subgame between the player facing the bet and the bettor: fold/call/all-in for the responder, then fold/call for the bettor. Uses the 169-class equity matrix and the postflop realization model, without card removal. No login required; shares the /solveflop rate limit." },
+				auth: AUTHOPEN,
+				params: [
+					P("dead","number",false,"雙方以外已在底池的籌碼（BB）。","Chips already in the pot from other players (BB).",{ ex: 1.5 }),
+					P("herocommitted","number",false,"面對者已投入（BB）。","Chips the responder has already put in (BB).",{ ex: 3 }),
+					P("villainbet","number",true,"下注者總共下到多少（BB），須大於 herocommitted。","The bettor's total bet (BB); must exceed herocommitted.",{ ex: 100 }),
+					P("stack","number",false,"有效籌碼（BB），預設 100。","Effective stack (BB), default 100.",{ ex: 100 }),
+					P("heroip","bool",false,"面對者翻後是否有位置。","Whether the responder is in position postflop.",{ ex: false }),
+					P("herorange","object",false,"面對者範圍 {手牌: 0~1 權重}，省略＝全範圍。","Responder range {hand: weight 0–1}; omitted means every hand.",{ ex: { "AA": 1,"AKs": 0.5 } }),
+					P("villainrange","object",false,"下注者範圍 {手牌: 權重}，省略＝全範圍。","Bettor range {hand: weight}; omitted means every hand.",{ ex: { "AA": 1,"KK": 1 } }),
+					P("villainwidth","number",false,"大於 0 時忽略 villainrange，改用依勝率排序的前 N% 牌。","When above 0, ignores villainrange and uses the top N% of hands by equity.",{ ex: 15 })
+				],
+				response: [
+					R("data.raise / call","string[]","主要動作為全下／跟注的手牌（頻率最高的動作）。","Hands whose main action is all-in / call.",null),
+					R("data.frequencymap","object","面對者每類手牌的 fold / call / raise 百分比（raise＝全下）。","Responder fold / call / raise percentages per hand class (raise means all-in).",null),
+					R("data.villaincall","object","面對全下時下注者每類手牌的跟注百分比。","Bettor call percentage per hand class when facing the all-in.",null),
+					R("data.villaincombo / villainpercent","number","實際採用的下注者範圍 combo 數與佔 1326 的比例。","Combo count of the bettor range used, and its share of 1326.",null),
+					R("data.allin","bool","下注者這一注是否已全下。","Whether the bet is already all-in.",null),
+					R("data.iteration","int","迭代次數。","Iterations run.",null)
+				]
+			},
+			{
 				id: "solveflop",method: "POST",path: "/solveflop",title: { z: "翻牌 GTO 解算器",e: "Flop GTO solver" },
 				desc: { z: "輸入翻牌（3 張公共牌）與雙方範圍，以 CFR 近似計算 OOP／IP 的 GTO 策略與 EV。為控制運算量，雙方各最多 400 個 combo、下注尺寸最多 3 檔、迭代次數夾在 100~1500。無需登入，但與 /solvenextstreet 共用速率限制：同一 IP 每 60 秒最多 6 次求解，超限回 429。",e: "Provide a flop (3 board cards) and both ranges to approximate GTO strategies and EV for OOP/IP via CFR. To bound compute, each side is capped at 400 combos, bet sizes at 3 tiers, and iterations clamped to 100–1500. No login required, but rate limited (shared with /solvenextstreet): at most 6 solves per IP per 60 seconds, returning 429 when exceeded." },
 				auth: AUTHOPEN,
@@ -2257,6 +2284,93 @@ const APICATEGORIES=[
 					])
 				],
 				errors: [ERR("400","ERROR_request_data_not_found","request body 非合法 JSON。","Request body is not valid JSON."),ERR("400","ERROR_request_data_type_error","公共牌／新牌不合法、路徑無法還原到達機率、範圍為空或超過 400 combo 等。","Invalid board/new card, the path fails to recover reach probabilities, an empty range, or over 400 combos, etc."),ERR("429","ERROR_too_many_requests","同一 IP 60 秒內超過 6 次求解（與 /solveflop 共用額度）。","More than 6 solves from the same IP within 60 seconds (quota shared with /solveflop).")]
+			},
+			{
+				id: "solvemultiway",method: "POST",path: "/solvemultiway",title: { z: "多人翻後求解",e: "Multiway postflop solve" },
+				desc: { z: "2～6 人進到翻後時的單一條街求解，每位玩家都輪流決策（過牌、下注、跟注、蓋牌、一次加注）。各家手牌依牌力分組後做近似 CFR，所以同一組的牌打法相同，三人以上是近似解。下一條街由呼叫端把各家沿路的頻率乘進 weight 再呼叫一次。無需登入，與 /solveflop 共用速率限制：同一 IP 每 60 秒最多 6 次求解，超限回 429。",e: "Solves one street when 2–6 players see the flop; every player acts (check, bet, call, fold, one raise). Hands are bucketed by strength and solved with approximate CFR, so hands in one bucket play alike and 3+ way results are approximate. For the next street the caller multiplies each player's path frequencies into weight and calls again. No login required; rate limited together with /solveflop: at most 6 solves per IP per 60 seconds, returning 429 when exceeded." },
+				auth: AUTHOPEN,
+				params: [
+					P("board","string[]",true,"公共牌，3～5 張，不可重複。","Board cards, 3–5 distinct cards.",{ ex: ["Ah","6s","2c"] }),
+					P("players","object[]",true,"翻後行動順序的玩家（2～6 位）：seat 位置名、range 範圍字串、weight 權重（169 格或 combo 為鍵，0～1，可省略）。","Players in postflop order (2–6): seat name, range string, and optional weight keyed by hand class or combo (0–1).",{ ex: [{ "seat": "BB","range": "22+,A2s+" },{ "seat": "UTG","range": "77+,ATs+" },{ "seat": "BTN","range": "22+,A9s+" }] }),
+					P("pot","number",true,"這條街開始時的底池（BB）。","Pot at the start of this street (BB).",{ ex: 6.5 }),
+					P("stack","number",false,"有效籌碼，預設 pot×10。","Effective stack, default pot×10.",{ ex: 98 }),
+					P("betsizes","number[]",false,"下注尺寸（佔底池比例），最多 3 檔，預設 [0.66]。","Bet sizes as pot fractions, up to 3 tiers, default [0.66].",{ ex: [0.33,0.66] }),
+					P("raise","bool",false,"是否允許一次加注（3 倍），預設 true。","Whether one 3x raise is allowed, default true.",{ ex: true }),
+					P("iters","int",false,"CFR 迭代次數，夾在 50～600，預設 300；另有 45 秒時間上限。","CFR iterations, clamped to 50–600, default 300; also capped at 45 seconds.",{ ex: 300 })
+				],
+				response: [
+					R("data.multiway","bool","固定為 true。","Always true.",null),
+					R("data.root","string","起始節點名稱。","Name of the root node.",null),
+					R("data.seats","string[]","玩家位置（翻後行動順序）。","Player seats in postflop order.",null),
+					R("data.iters / bucket / sample","int","實際迭代次數、每人分組數、有效抽樣數。","Iterations run, buckets per player, and valid samples.",null),
+					R("data.startweight","object","各位置每個 combo 的起始權重（給下一條街相乘用）。","Starting weight of each combo per seat (for chaining to the next street).",null),
+					R("data.nodes","object","各決策節點；以節點名稱為鍵。","Decision nodes keyed by name.",[
+						SUB("seat","string","行動的位置。","Seat to act."),
+						SUB("actions","string[]","可用動作。","Available actions."),
+						SUB("children","object","每個動作的去向：to 為下一個節點名；終局時 to 為 null，並附 pot、stack、active（剩下的位置）。","Where each action leads: to is the next node name; at a terminal to is null with pot, stack and active (remaining seats)."),
+						SUB("cells / ev","object","各起手牌的動作頻率與 EV 彙整。","Aggregated action frequency and EV per hand class."),
+						SUB("combos","object","每個 combo 的動作頻率。","Action frequency per combo.")
+					])
+				],
+				errors: [ERR("400","ERROR_request_data_not_found","request body 非合法 JSON。","Request body is not valid JSON."),ERR("400","ERROR_request_data_type_error","公共牌不合法、玩家數不在 2～6、範圍為空或下注尺寸不合法。","Invalid board, player count outside 2–6, an empty range, or invalid bet sizes."),ERR("429","ERROR_too_many_requests","同一 IP 60 秒內超過 6 次求解。","More than 6 solves from the same IP within 60 seconds.")]
+			},
+			{
+				id: "queuepreflopsolve",method: "POST",path: "/queuepreflopsolve",title: { z: "排入翻前多街試算",e: "Queue a multi-street preflop solve" },
+				desc: { z: "輸入 2–9 位玩家的半盲籌碼向量，建立翻前至河牌的背景試算。固定使用三個種子；工作與檢查點保存在測試機。相同模型版本、籌碼向量及求解設定會共用快取。",e: "Submit a half-blind stack vector for 2–9 players to run a background preflop-to-river solve. Three fixed seeds are used; jobs and checkpoints persist on the test server. Identical model versions, stack vectors and solve settings share a cache." },
+				auth: AUTHOPEN,
+				params: [
+					P("stacklist","number[]",true,"依翻前座位順序排列的有效籌碼，需 2–9 個值，範圍 1–300 bb、間距 0.5 bb。九人桌順序為 UTG、UTG1、MP、LJ、HJ、CO、BTN、SB、BB。","Effective stacks in preflop seat order: 2–9 values from 1–300 bb in 0.5 bb increments. Nine-player order is UTG, UTG1, MP, LJ, HJ, CO, BTN, SB, BB.",{ ex: [30,25,35,20,40,22,32,19,28] }),
+					P("iterationsperseed","int",false,"每個固定種子的迭代數，100–50,000，預設 1,000。","Iterations per fixed seed, 100–50,000; defaults to 1,000.",{ ex: 1000 }),
+					P("abstraction","string",false,"翻後牌面策略鍵：exact 或 coarse，預設 exact。","Postflop card-state key: exact or coarse; defaults to exact.",{ ex: "exact" })
+				],
+				response: [
+					R("data.jobid","string","可供狀態查詢的工作 id。","Job id for status lookup.",null),
+					R("data.state","string","queued、running 或 complete。","queued, running or complete.",null),
+					R("data.progresspercent","int","工作進度百分比。","Job progress percentage.",null),
+					R("data.cachehit","bool","是否命中相同設定的結果快取。","Whether a result cache for the same settings was used.",null)
+				],
+				errors: [ERR("400","ERROR_request_data_type_error","籌碼向量、迭代數或牌面抽象設定不合法。","Invalid stack vector, iteration count or card abstraction."),ERR("429","ERROR_too_many_requests","每 IP 佇列上限或全站待處理工作上限已滿。","Per-IP quota or the global pending-job limit has been reached.")]
+			},
+			{
+				"id": "cancelpreflopsolve","method": "POST","path": "/cancelpreflopsolve/{jobid}","title": { "z": "停止翻前多街試算","e": "Cancel a multi-street preflop solve" },
+				"desc": { "z": "排隊中的工作會立即停止；執行中的工作會在最多 32 次迭代或評估樣本內檢查停止要求，保留已提交檢查點但不產生完成範圍。只接受建立工作時相同來源 IP。","e": "Queued jobs stop immediately. Running jobs check the request within at most 32 iterations or evaluation samples; committed checkpoints are retained, but no completed ranges are produced. Only the source IP that created the job can cancel it." },
+				"auth": AUTHOPEN,"params": [pathparam("jobid","工作 id。","Job id.",32)],
+				"response": [
+					R("data.state","string","工作狀態；立即停止時為 cancelled，執行中的工作會先回傳 running。","Job state; cancelled when stopped immediately, or running while the worker reaches a safe point.",null),
+					R("data.cancelrequested","bool","是否已收到停止要求。","Whether a stop request has been accepted.",null)
+				],
+				"errors": [ERR("400","ERROR_request_data_type_error","工作已完成或已失敗，不能取消。","The job is complete or failed and cannot be cancelled."),ERR("404","ERROR_request_data_not_found","工作 id 不存在或來源 IP 不符。","The job id does not exist or the source IP does not match.")]
+			},
+			{
+				id: "getpreflopsolve",method: "GET",path: "/getpreflopsolve/{jobid}",title: { z: "查詢翻前多街試算",e: "Get multi-street preflop solve" },
+				desc: { z: "查詢背景工作狀態；完成時先回傳各位置與共同決策情境索引。可同時帶 playerindex 與 contextindex 載入單一情境的混合頻率。品質門檻未全數通過的結果維持未驗證。","e": "Read background-job status. Completed jobs first return positions and shared decision-context indexes. Pass playerindex and contextindex together to load one context's mixed frequencies. Results remain unverified until every quality gate passes." },
+				auth: AUTHOPEN,params: [pathparam("jobid","工作 id。","Job id.",32),queryparam("playerindex","int","選填；與 contextindex 一起帶入，指定位置索引。","Optional; pass with contextindex to select a seat index."),queryparam("contextindex","int","選填；與 playerindex 一起帶入，指定該位置的決策情境索引。","Optional; pass with playerindex to select a decision context.")],
+				response: [
+					R("data.state","string","工作狀態：queued、running、complete 或 failed。","Job state: queued, running, complete or failed.",null),
+					R("data.progresspercent","int","工作進度百分比。","Job progress percentage.",null),
+					R("data.result.positionlist","object[]","各位置摘要與共同決策情境索引。","Per-position summary and shared decision-context indexes.",[
+						SUB("playerindex","int","座位索引。","Seat index."),
+						SUB("position","string","位置名稱。","Position name."),
+						SUB("contextlist","object[]","決策情境索引及其前序行動。","Decision-context indexes and their public action histories.")
+					]),
+					R("data.selectedcontext","object","帶 playerindex 與 contextindex 時回傳單一情境的混合頻率。","One decision context's mixed frequencies when playerindex and contextindex are supplied.",[
+						SUB("position","string","位置名稱。","Position name."),
+						SUB("frequencymap","object","169 種起手牌對應各動作頻率。","Action frequencies for each of the 169 starting-hand classes.")
+					]),
+					R("data.result.quality","object","頻率穩定度、偏離收益與 EV 區間門檻；未量測的門檻不會視為通過。","Frequency stability, deviation EV and EV interval gates; unmeasured gates do not pass.",null)
+				],
+				errors: [ERR("404","ERROR_request_data_not_found","工作 id 不存在或結果檔無法讀取。","The job id does not exist or its result file cannot be read.")]
+			},
+			{
+				"id": "resumepreflopsolve","method": "POST","path": "/resumepreflopsolve/{jobid}","title": { "z": "續跑翻前多街試算","e": "Resume a multi-street preflop solve" },
+				"desc": { "z": "從同一工作 id 最近一次已提交的 SQLite 檢查點續跑。只接受原來源 IP 的資源上限失敗工作；最多續跑三次，並遵守每 IP 活躍工作與全域佇列上限。","e": "Resume from the latest committed SQLite checkpoint under the same job id. Only resource-limited jobs from the same source IP are accepted; limited to three resumes and subject to per-IP active-job and global queue limits." },
+				"auth": AUTHOPEN,"params": [pathparam("jobid","工作 id。","Job id.",32)],
+				"response": [
+					R("data.jobid","string","沿用原工作 id。","The original job id is reused.",null),
+					R("data.state","string","工作狀態；成功排入時為 queued。","Job state; queued when successfully enqueued.",null),
+					R("data.currentiteration","int","目前種子的已保存迭代進度。","Saved iteration progress for the current seed.",null)
+				],
+				"errors": [ERR("400","ERROR_request_data_type_error","工作不是可續跑的資源限制失敗工作，或尚無已保存檢查點。","The job is not a resumable resource-limited failure or has no saved checkpoint."),ERR("404","ERROR_request_data_not_found","工作 id 不存在或來源 IP 不符。","The job id does not exist or the source IP does not match."),ERR("429","ERROR_too_many_requests","續跑次數、每 IP 活躍工作或全域佇列上限已滿。","Resume attempts, per-IP active jobs or the global queue limit has been reached.")]
 			}
 		]
 	}

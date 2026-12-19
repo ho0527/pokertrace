@@ -949,7 +949,6 @@ def newsession(request):
 			linkuser=False
 		if not linkuser:
 			openregistration=False
-			privateed=False
 
 		if inmoney==True or inmoney==1 or inmoney=="1":
 			inmoney=True
@@ -1182,8 +1181,6 @@ def editsession(request,sessionid):
 				linkuser=True
 			else:
 				linkuser=False
-			if not linkuser:
-				privateed=False
 
 			if inmoney==True or inmoney==1 or inmoney=="1":
 				inmoney=True
@@ -1354,7 +1351,8 @@ def editsessionsettings(request,sessionid):
 		update["broadcasth4h"]=newh4h
 		# 開啟 H4H 當下: 既有手牌全部視為已放行, 只有之後的新手牌需要裁判逐手推進
 		if newh4h and not _bool(sessionrow.get("broadcasth4h")):
-			cnt=query(SETTING["dbname"],f"""SELECT count(*) AS c FROM "hand" h JOIN "table" t ON t."id"=h."tableid" WHERE t."sessionid"=%s AND h."deletetime" IS NULL""",[sessionid],SETTING["dbsetting"])
+			cnt=query(SETTING["dbname"],"""SELECT count(*) AS c FROM "hand" h JOIN "table" t ON t."id"=h."tableid"
+				WHERE t."sessionid"=%s AND h."deletetime" IS NULL AND COALESCE(h."exceptiontype",'')<>'quickcapture'""",[sessionid],SETTING["dbsetting"])
 			update["broadcastreleasedcount"]=int(cnt[0]["c"]) if cnt else 0
 	if "owned" in update and not _bool(update["owned"]):
 		update["linkuser"]=False
@@ -1363,7 +1361,6 @@ def editsessionsettings(request,sessionid):
 		update["guaranteedprize"]=0
 	if "linkuser" in update and not _bool(update["linkuser"]):
 		update["openregistration"]=False
-		update["private"]=False
 	if "private" in update:
 		update["private"]=_bool(update["private"])
 	update["updatetime"]=nowtime()

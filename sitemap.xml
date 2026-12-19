@@ -116,11 +116,6 @@
 		<priority>0.7</priority>
 	</url>
 	<url>
-		<loc>https://pokertrace.net/frontend/tool/preflop.html</loc>
-		<lastmod>2026-07-31</lastmod>
-		<priority>0.7</priority>
-	</url>
-	<url>
 		<loc>https://pokertrace.net/frontend/tool/range.html</loc>
 		<lastmod>2026-11-17</lastmod>
 		<priority>0.7</priority>
@@ -153,16 +148,6 @@
 	<url>
 		<loc>https://pokertrace.net/frontend/tool/buyinsplit.html</loc>
 		<lastmod>2026-07-31</lastmod>
-		<priority>0.7</priority>
-	</url>
-	<url>
-		<loc>https://pokertrace.net/frontend/tool/latereg.html</loc>
-		<lastmod>2026-11-17</lastmod>
-		<priority>0.7</priority>
-	</url>
-	<url>
-		<loc>https://pokertrace.net/frontend/tool/breaksched.html</loc>
-		<lastmod>2026-11-17</lastmod>
 		<priority>0.7</priority>
 	</url>
 	<url>
@@ -306,11 +291,6 @@
 		<priority>0.7</priority>
 	</url>
 	<url>
-		<loc>https://pokertrace.net/frontend/tool/namegen.html</loc>
-		<lastmod>2026-11-17</lastmod>
-		<priority>0.7</priority>
-	</url>
-	<url>
 		<loc>https://pokertrace.net/frontend/tool/winrate.html</loc>
 		<lastmod>2026-07-31</lastmod>
 		<priority>0.7</priority>
@@ -356,11 +336,6 @@
 		<priority>0.7</priority>
 	</url>
 	<url>
-		<loc>https://pokertrace.net/frontend/tool/tablebalance.html</loc>
-		<lastmod>2026-11-17</lastmod>
-		<priority>0.7</priority>
-	</url>
-	<url>
 		<loc>https://pokertrace.net/frontend/tool/investtracker.html</loc>
 		<lastmod>2026-11-17</lastmod>
 		<priority>0.7</priority>
@@ -403,16 +378,6 @@
 	<url>
 		<loc>https://pokertrace.net/frontend/tool/blindcatchup.html</loc>
 		<lastmod>2026-11-17</lastmod>
-		<priority>0.7</priority>
-	</url>
-	<url>
-		<loc>https://pokertrace.net/frontend/tool/threebetrange.html</loc>
-		<lastmod>2026-07-31</lastmod>
-		<priority>0.7</priority>
-	</url>
-	<url>
-		<loc>https://pokertrace.net/frontend/tool/riverbet.html</loc>
-		<lastmod>2026-07-31</lastmod>
 		<priority>0.7</priority>
 	</url>
 	<url>

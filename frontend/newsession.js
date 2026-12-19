@@ -213,12 +213,6 @@ function rendermodeblocks(){
 			field("openregistration").checked=false
 		}
 	}
-	if(field("private")){
-		field("private").disabled=!linked
-		if(!linked){
-			field("private").checked=false
-		}
-	}
 }
 
 function renderlayout(){
@@ -903,7 +897,7 @@ function buildpayload(){
 		payload["linkuser"]=checkboxvalue("linkuser")
 		payload["openregistration"]=checkboxvalue("linkuser")&&checkboxvalue("openregistration")
 		payload["guaranteedprize"]=numbervalue("guaranteedprize")
-		payload["private"]=checkboxvalue("linkuser")&&checkboxvalue("private")
+		payload["private"]=checkboxvalue("private")
 	}else{
 		payload["buyin"]=numbervalue("personalbuyin")
 		payload["buyinfee"]=numbervalue("personalbuyinfee")

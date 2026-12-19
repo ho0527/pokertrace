@@ -41,7 +41,7 @@ DEFAULTMARQUEE=""
 TIMERLOCKNAMESPACE=20461
 
 # 結構欄位: 寫入內容改到 schedule/payouts/config 這類欄位時, 一律要有 hastimerstructurepermission, 不依賴 client 傳的 action
-STRUCTUREFIELDLIST=["schedule","payouts","tournName","subtitle","startingChips","defaultBreakDur","soundOn","vibeOn","prizePoolMode","prizePoolManual","itmMode","itmPct","itmCount","marqueeText","defaultTimebankSeconds","timebankSoundOn","autoStartByTime","otherReward"]
+STRUCTUREFIELDLIST=["schedule","payouts","tournName","subtitle","startingChips","defaultBreakDur","soundOn","vibeOn","prizePoolMode","prizePoolManual","itmMode","itmPct","itmCount","autoPayout","marqueeText","defaultTimebankSeconds","timebankSoundOn","autoStartByTime","otherReward"]
 ACTIONFIELDLIST={
 	"toggle": ["running"],
 	"time-adjust": ["secondsLeft"],
@@ -63,7 +63,9 @@ ACTIONFIELDLIST={
 	"itm-mode": ["itmMode"],
 	"itm-pct": ["itmPct"],
 	"itm-count": ["itmCount"],
+	"auto-payout": ["autoPayout","itmMode","itmPct","payouts","itmCount"],
 	"auto-itm": ["payouts","itmCount"],
+	"auto-payout-entry": ["payouts","itmCount"],
 	"payout-edit": ["payouts","otherReward"],
 	"bubble": ["bubbleMode","running"],
 	"h4h": ["handForHand","running"],
@@ -240,6 +242,7 @@ def createtimertables():
 			defaulttimebankseconds integer NOT NULL DEFAULT 15,
 			timebanksoundon boolean NOT NULL DEFAULT true,
 			autostartbytime boolean NOT NULL DEFAULT false,
+			autopayout boolean NOT NULL DEFAULT false,
 			otherreward text NOT NULL DEFAULT '',
 			createtime timestamp with time zone NOT NULL DEFAULT now(),
 			updatetime timestamp with time zone NOT NULL DEFAULT now(),
@@ -249,6 +252,7 @@ def createtimertables():
 	query(SETTING["dbname"],"""ALTER TABLE public.sessiontimerconfig ADD COLUMN IF NOT EXISTS defaulttimebankseconds integer NOT NULL DEFAULT 15""",[],SETTING["dbsetting"])
 	query(SETTING["dbname"],"""ALTER TABLE public.sessiontimerconfig ADD COLUMN IF NOT EXISTS timebanksoundon boolean NOT NULL DEFAULT true""",[],SETTING["dbsetting"])
 	query(SETTING["dbname"],"""ALTER TABLE public.sessiontimerconfig ADD COLUMN IF NOT EXISTS autostartbytime boolean NOT NULL DEFAULT false""",[],SETTING["dbsetting"])
+	query(SETTING["dbname"],"""ALTER TABLE public.sessiontimerconfig ADD COLUMN IF NOT EXISTS autopayout boolean NOT NULL DEFAULT false""",[],SETTING["dbsetting"])
 	# 非名次獎勵(例如 bounty)的純文字記錄欄位, 不參與任何獎金自動計算
 	query(SETTING["dbname"],"""ALTER TABLE public.sessiontimerconfig ADD COLUMN IF NOT EXISTS otherreward text NOT NULL DEFAULT ''""",[],SETTING["dbsetting"])
 	# 大螢幕品牌設定「不」放在 sessiontimerconfig。
@@ -636,6 +640,7 @@ def latestsessionchips(sessionid):
 		FROM "hand" h
 		JOIN "table" t ON t."id"=h."tableid" AND t."deletetime" IS NULL
 		WHERE t."sessionid"=%s AND h."deletetime" IS NULL
+		AND COALESCE(h."exceptiontype",'')<>'quickcapture'
 		ORDER BY h."tableid",h."createtime" DESC,h."id" DESC
 	""",[sessionid],SETTING["dbsetting"])
 	if not latestrow:
@@ -979,6 +984,7 @@ def defaultconfig(sessionrow,players,totalentries):
 		"defaultTimebankSeconds": 15,
 		"timebankSoundOn": True,
 		"autoStartByTime": False,
+		"autoPayout": False,
 		"otherReward": []
 	}
 
@@ -1040,6 +1046,7 @@ def readconfig(sessionrow,players,totalentries,readonly=False):
 			"defaulttimebankseconds": intval(config.get("defaultTimebankSeconds"),15),
 			"timebanksoundon": boolval(config.get("timebankSoundOn")),
 			"autostartbytime": boolval(config.get("autoStartByTime")),
+			"autopayout": boolval(config.get("autoPayout")),
 			"otherreward": json.dumps(normalizeotherreward(config.get("otherReward")))
 		},SETTING["dbsetting"])
 		return config
@@ -1064,6 +1071,7 @@ def readconfig(sessionrow,players,totalentries,readonly=False):
 		"defaultTimebankSeconds": intval(row.get("defaulttimebankseconds"),15),
 		"timebankSoundOn": boolval(row.get("timebanksoundon")),
 		"autoStartByTime": boolval(row.get("autostartbytime")),
+		"autoPayout": boolval(row.get("autopayout")),
 		"otherReward": normalizeotherreward(row.get("otherreward"))
 	}
 
@@ -1373,6 +1381,7 @@ def savesplitstate(sessionrow,stateval,stateversion=None):
 		"defaulttimebankseconds": intval(stateval.get("defaultTimebankSeconds"),15),
 		"timebanksoundon": boolval(stateval.get("timebankSoundOn")),
 		"autostartbytime": boolval(stateval.get("autoStartByTime")),
+		"autopayout": boolval(stateval.get("autoPayout")),
 		"otherreward": json.dumps(normalizeotherreward(stateval.get("otherReward"))),
 		# 品牌設定不寫在這裡: 它們屬於 session 表, 由 editsession 負責寫入。
 		# 一個概念只留一條寫入路徑, 避免兩邊各寫一半互相覆蓋。
@@ -1385,11 +1394,11 @@ def savesplitstate(sessionrow,stateval,stateversion=None):
 			INSERT INTO "sessiontimerconfig"(
 				"sessionid","tournname","subtitle","startingchips","buyin","fee","defaultbreakdur","soundon","vibeon",
 				"prizepoolmode","prizepoolmanual","itmmode","itmpct","itmcount","marqueetext","defaulttimebankseconds",
-				"timebanksoundon","autostartbytime","otherreward","updatetime","deletetime"
+				"timebanksoundon","autostartbytime","autopayout","otherreward","updatetime","deletetime"
 			) VALUES (
 				%s,%s,%s,%s,%s,%s,%s,%s,%s,
 				%s,%s,%s,%s,%s,%s,%s,
-				%s,%s,%s,%s,%s
+				%s,%s,%s,%s,%s,%s
 			)
 			ON CONFLICT("sessionid") DO UPDATE SET
 				"tournname"=EXCLUDED."tournname",
@@ -1409,13 +1418,14 @@ def savesplitstate(sessionrow,stateval,stateversion=None):
 				"defaulttimebankseconds"=EXCLUDED."defaulttimebankseconds",
 				"timebanksoundon"=EXCLUDED."timebanksoundon",
 				"autostartbytime"=EXCLUDED."autostartbytime",
+				"autopayout"=EXCLUDED."autopayout",
 				"otherreward"=EXCLUDED."otherreward",
 				"updatetime"=EXCLUDED."updatetime",
 				"deletetime"=EXCLUDED."deletetime"
 		""",[
 			sessionrow["id"],configdata["tournname"],configdata["subtitle"],configdata["startingchips"],configdata["buyin"],configdata["fee"],configdata["defaultbreakdur"],configdata["soundon"],configdata["vibeon"],
 			configdata["prizepoolmode"],configdata["prizepoolmanual"],configdata["itmmode"],configdata["itmpct"],configdata["itmcount"],configdata["marqueetext"],configdata["defaulttimebankseconds"],
-			configdata["timebanksoundon"],configdata["autostartbytime"],configdata["otherreward"],configdata["updatetime"],configdata["deletetime"]
+			configdata["timebanksoundon"],configdata["autostartbytime"],configdata["autopayout"],configdata["otherreward"],configdata["updatetime"],configdata["deletetime"]
 		]],
 		[f"""UPDATE "sessiontimerlevel" SET "deletetime"=%s WHERE "sessionid"=%s AND "deletetime" IS NULL""",[nowtime(),sessionrow["id"]]]
 	]

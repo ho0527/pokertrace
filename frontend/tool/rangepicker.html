@@ -20,12 +20,12 @@
 					<p class="mb-2 text-[13px] font-bold uppercase tracking-[0.16em] text-emerald-400">Tools</p>
 					<h1 class="text-4xl font-extrabold tracking-tight text-white md:text-5xl" data-i18n="rangepickerpage.title">範圍選取器</h1>
 				</div>
-				<a href="toollist.html" class="rounded-2xl bg-zinc-800 px-4 py-2 text-sm font-bold text-zinc-100 transition hover:bg-zinc-700" data-i18n="rangepickerpage.back">回上一頁</a>
+				<a href="toollist.html" class="rounded-2xl bg-zinc-800 px-4 py-2 text-sm font-bold text-zinc-100 transition hover:bg-zinc-700" data-i18n="rangepickerpage.back" id="back">回上一頁</a>
 			</div>
 			<section class="rounded-[28px] border border-zinc-800 bg-gradient-to-b from-zinc-900/95 to-zinc-950/95 p-6 shadow-[0_24px_60px_rgba(0,0,0,0.22)] md:p-8">
 				<div class="rangepicker-layout">
 					<div class="rangepicker-capture" id="rangepickercapture">
-						<h2 class="rangepicker-title" id="rangepickertitledisplay">未命名範圍</h2>
+						<h2 class="rangepicker-title" data-i18n="rangepickerpage.unnamed" id="rangepickertitledisplay">未命名範圍</h2>
 						<div class="rangepicker-grid" id="rangepickergrid"></div>
 					</div>
 					<div class="rangepicker-panel">
@@ -33,10 +33,10 @@
 						<input type="text" class="rangepicker-input" data-i18n-placeholder="rangepickerpage.placeholder" id="rangepickertitle" placeholder="例如：UTG 對 BTN">
 						<div class="rangepicker-label" data-i18n="rangepickerpage.color">標記顏色</div>
 						<div class="rangepicker-palette" id="rangepickerpalette">
-							<input type="button" class="rangepicker-swatch rangepicker-red active" data-color="red" title="紅色" value="紅">
-							<input type="button" class="rangepicker-swatch rangepicker-green" data-color="green" title="綠色" value="綠">
-							<input type="button" class="rangepicker-swatch rangepicker-blue" data-color="blue" title="藍色" value="藍">
-							<input type="button" class="rangepicker-swatch rangepicker-none" data-color="none" title="清除標記" value="清除">
+							<input type="button" class="rangepicker-swatch rangepicker-red active" data-color="red" data-i18n-title="rangepickerpage.red" data-i18n-value="rangepickerpage.redshort" title="紅色" value="紅">
+							<input type="button" class="rangepicker-swatch rangepicker-green" data-color="green" data-i18n-title="rangepickerpage.green" data-i18n-value="rangepickerpage.greenshort" title="綠色" value="綠">
+							<input type="button" class="rangepicker-swatch rangepicker-blue" data-color="blue" data-i18n-title="rangepickerpage.blue" data-i18n-value="rangepickerpage.blueshort" title="藍色" value="藍">
+							<input type="button" class="rangepicker-swatch rangepicker-none" data-color="none" data-i18n-title="rangepickerpage.clearmark" data-i18n-value="rangepickerpage.clearshort" title="清除標記" value="清除">
 						</div>
 						<div class="rangepicker-label" data-i18n="rangepickerpage.selected">已選範圍</div>
 						<textarea class="rangepicker-output" id="rangepickeroutput" rows="4" readonly></textarea>

@@ -169,7 +169,7 @@ function membercard(row){
 	let removebtn=managing?`<input type="button" class="cursor-pointer shrink-0 text-red-400 hover:underline text-sm removemember" data-id="${row["id"]}" value="${seriestext("remove")}" onclick="event.stopPropagation()">`:""
 	return `
 		<div class="relative flex items-center justify-between gap-3 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-4 ${managing?"":"cursor-pointer hover:border-zinc-700"} transition">
-			${managing?"":`<a href="session.html?id=${row["id"]}" class="absolute inset-0 rounded-2xl" aria-label="${safehtml(row["name"])}"></a>`}
+			${managing?"":`<a href="session.html?id=${row["id"]}&seriesid=${seriesid}" class="absolute inset-0 rounded-2xl" aria-label="${safehtml(row["name"])}"></a>`}
 			<div class="min-w-0">
 				<div class="font-semibold truncate">${safehtml(row["name"])}</div>
 				<div class="text-xs text-zinc-500 mt-1">${datepart(row["starttime"])}${row["token"]?" · "+safehtml(row["token"]):""}</div>
@@ -377,7 +377,7 @@ function renderleaderboard(rows,pagination){
 				</tbody>
 			</table>
 		</div>
-		<div id="seriesleaderboardpagination"></div>
+		<div class="mt-4 flex flex-wrap items-center justify-center gap-2" id="seriesleaderboardpagination"></div>
 	`,false)
 	renderptpagination("seriesleaderboardpagination",pagination,function(pagevalue){
 		leaderboardpage=pagevalue
@@ -401,12 +401,21 @@ function rendered(){
 }
 
 function loadseries(){
+	if(!ptresourceid(seriesid)){
+		if(weblsget(WEBLSNAME+"signin")){
+			ptresourceback("ERROR_series_not_found","serieslist.html")
+		}
+		return
+	}
 	ajax("GET",AJAXURL+"getseries/"+seriesid,function(event,data){
 		if(!data["success"]){
-			pttoast(data["data"]||seriestext("notfound"),"error")
+			if(!ptresourceback(data["data"],"serieslist.html")){
+				pttoast(data["data"]||seriestext("notfound"),"error")
+			}
 			return
 		}
 		seriesdata=data["data"]
+		ptshowresourceback()
 		members=seriesdata["sessions"]||[]
 		isowner=(seriesdata["isowner"]==true)
 		if(isowner){

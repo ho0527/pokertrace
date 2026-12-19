@@ -6,10 +6,6 @@ let savebusy=false
 let PAYOUTCOLOR="#cbd5e1"
 let leaveguard=bindleaveguard()
 
-if(!sessionid){
-	location.href="sessionlist.html"
-}
-
 function payoutedittext(key,fallback){
 	let language=weblsget(WEBLSNAME+"language",false)
 	if(!language){
@@ -609,6 +605,10 @@ function downloadpayoutfile(){
 }
 
 function loadtimer(){
+	if(!ptresourceid(sessionid)){
+		ptsessionfeatureback("ERROR_session_not_found",sessionid)
+		return
+	}
 	updatesync(false,payoutedittext("syncloading","讀取中"))
 	setenabled(false)
 	let loadingid=ptloadingstart("#payoutEditList")
@@ -630,7 +630,7 @@ function loadtimer(){
 			applypooldefault()
 			updatesync(true,payoutedittext("syncok","已同步"))
 			setenabled(true)
-		}else{
+		}else if(!data||!ptsessionfeatureback(data["data"],sessionid)){
 			updatesync(false,payoutedittext("syncfail","讀取失敗"))
 			showtoast(payoutedittext("loadfail","讀取失敗"),"err")
 		}

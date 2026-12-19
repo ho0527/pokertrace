@@ -14,8 +14,6 @@ function applymainlanguage(){
 	innertext("#mainheading",maintext("summarytitle"),false)
 	innertext("#mainsummarydesc",maintext("summarydesc"),false)
 	innertext("#mainquicktitle",maintext("quicktitle"),false)
-	innertext("#mainrecenttitle",maintext("recenttitle"),false)
-	innertext("#mainrecentdesc",maintext("recentdesc"),false)
 	innertext("#mainnextstepstitle",maintext("nextstepstitle"),false)
 	innertext("#mainlabeltoday",maintext("todayprofit"),false)
 	innertext("#mainlabelweek",maintext("weekprofit"),false)
@@ -48,17 +46,6 @@ function renderquicklinks(type){
 	let html=""
 	html=html+quickcardhtml(maintext("sessionentrytitle"),maintext("sessionentrydesc"),"sessionlist.html","text-emerald-300")
 	html=html+quickcardhtml(maintext("profileentrytitle"),maintext("profileentrydesc"),"profile.html","text-sky-300")
-	let returnpage=ptgetreturnpage()
-	if(returnpage){
-		html=html+quickcardhtml(maintext("recenttitle"),maintext("recentdesc"),returnpage,"text-yellow-300")
-	}else{
-		html=html+`
-			<div class="bg-zinc-800 rounded-2xl p-5 border border-zinc-700">
-				<div class="text-sm text-yellow-300 font-semibold mb-2">${maintext("recenttitle")}</div>
-				<div class="text-sm text-zinc-400 leading-7">${maintext("recentempty")}</div>
-			</div>
-		`
-	}
 	if(type=="floor"||type=="assistant"){
 		html=html+quickcardhtml(maintext("timerentrytitle"),maintext("timerentrydesc"),"sessionlist.html","text-rose-300")
 	}else if(type=="dealer"){
@@ -67,24 +54,6 @@ function renderquicklinks(type){
 		html=html+quickcardhtml(maintext("benefitentrytitle"),maintext("benefitentrydesc"),"benefit.html","text-rose-300")
 	}
 	innerhtml("#mainquicklinks",html,false)
-}
-
-function renderrecentcard(){
-	let returnpage=ptgetreturnpage()
-	if(!returnpage){
-		innerhtml("#mainrecentcard",`
-			<div class="bg-zinc-900 border border-zinc-700 rounded-xl p-4 text-sm text-zinc-400">
-				${maintext("recentempty")}
-			</div>
-		`,false)
-		return
-	}
-	innerhtml("#mainrecentcard",`
-		<a href="${returnpage}" class="block bg-zinc-900 border border-zinc-700 rounded-xl p-4 hover:border-emerald-400 transition">
-			<div class="text-sm text-emerald-300 font-semibold mb-2">${maintext("recenttitle")}</div>
-			<div class="text-sm text-zinc-300 break-all">${returnpage}</div>
-		</a>
-	`,false)
 }
 
 function rendernextsteps(type,row){
@@ -151,6 +120,12 @@ function rendermainchart(profitdata){
 		mainchart=echarts.init(domgetid("trendChart"))
 	}
 	let option={
+		"grid": {
+			"left": 8,
+			"right": 16,
+			"bottom": 24,
+			"containLabel": true
+		},
 		"tooltip": {
 			trigger: "axis"
 		},
@@ -179,7 +154,14 @@ function rendermainchart(profitdata){
 		}]
 	}
 	mainchart.setOption(option)
+	mainchart.resize()
 }
+
+window.addEventListener("resize",function(){
+	if(mainchart){
+		mainchart.resize()
+	}
+})
 
 function renderprofits(row){
 	let keys=[
@@ -212,7 +194,6 @@ function rendermain(row){
 	let type=row["type"]||"player"
 	innertext("#mainrolelabel",rolelabel(type),false)
 	renderquicklinks(type)
-	renderrecentcard()
 	rendernextsteps(type,row)
 	renderprofits(row)
 	rendermainchart(row["lastweekprofit"]||[])

@@ -169,10 +169,6 @@ function playbreakstart() {
 
 // WebSocket 同步 (取代 BroadcastChannel)
 const SESSIONID=new URLSearchParams(location.search).get("sessionid")
-if (!SESSIONID) {
-	document.body.innerHTML="<div style=\"display:flex;align-items:center;justify-content:center;height:100vh;color:#888;font-family:sans-serif;font-size:14px\">Missing sessionid parameter</div>"
-	throw new Error("missing sessionid")
-}
 
 let ws=null
 let channelok=false  // 維持原本變數名, 給後面 domgetid("syncDot") 用
@@ -344,6 +340,8 @@ function loadtimerstate(soft) {
 		if (data && data["success"] && data["data"] && data["data"]["state"]) {
 			applyserverstate(data["data"]["state"], soft)
 			render()
+		}else if(data&&data["success"]==false){
+			ptsessionfeatureback(data["data"],SESSIONID)
 		}
 	}).catch(function(error) {
 		console.error("[display] gettimer failed:", error)
@@ -367,8 +365,12 @@ function stoplevelendpoll() {
 	}
 }
 
-loadtimerstate()
-connectws()
+if(ptresourceid(SESSIONID)){
+	loadtimerstate()
+	connectws()
+}else{
+	ptsessionfeatureback("ERROR_session_not_found",SESSIONID)
+}
 buildaudiohint()
 function updatesyncstatus() {
 	let dot=domgetid("syncDot")

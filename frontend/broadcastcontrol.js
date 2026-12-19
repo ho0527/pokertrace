@@ -136,8 +136,8 @@ function bccload(){
 				bccnotice(bcctext("noticenoth4h"))
 			}
 			bccrender(data["data"])
-		}else{
-			bccnotice(data&&data["data"]?String(data["data"]):bcctext("noticeloadfail"))
+		}else if(!data||!ptsessionfeatureback(data["data"],bccsessionid)){
+			bccnotice(data&&data["data"]?pterror(data["data"]):bcctext("noticeloadfail"))
 		}
 	},null,bccauthheaders())
 }
@@ -232,8 +232,8 @@ onclick("#bccall",function(){
 })
 onclick("#bccback",function(){ bccact("back") })
 
-if(!bccsessionid){
-	bccnotice(bcctext("noticenosession"))
+if(!ptresourceid(bccsessionid)){
+	ptsessionfeatureback("ERROR_session_not_found",bccsessionid)
 }else if(!weblsget(WEBLSNAME+"token")){
 	bccnotice(bcctext("noticelogin"))
 }else{

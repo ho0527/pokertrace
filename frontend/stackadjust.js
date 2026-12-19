@@ -1,4 +1,5 @@
 let tableid=getget("tableid")
+let sessionid=getget("sessionid")
 let handid=getget("handid")||""
 let state={
     row: {},
@@ -370,7 +371,7 @@ function aftersave(result){
     if(result["success"]){
         clearcache()
         pttoast(editmode()?stackadjusttext("updated","已更新校正"):stackadjusttext("saved","已儲存校正"),"success")
-        href("table.html?id="+tableid+"#2")
+        href(pttableresourceurl(tableid,sessionid))
     }else{
         settext("savestatus",stackadjusttext("savefailed","儲存失敗"))
         pttoast(result["data"]||stackadjusttext("savefailed","儲存失敗"),"error")
@@ -408,7 +409,14 @@ function save(){
 }
 
 function init(){
-    dom("back").href="table.html?id="+tableid+"#2"
+    if(!weblsget(WEBLSNAME+"signin")){
+        return
+    }
+    if(!ptresourceid(tableid)){
+        pttablefeatureback("ERROR_table_not_found",null,sessionid)
+        return
+    }
+    dom("back").href=pttableresourceurl(tableid,sessionid)
     dom("back").addEventListener("click",function(event){
         if(event&&event.button!=0){
             return
@@ -417,7 +425,7 @@ function init(){
             return
         }
         event.preventDefault()
-        href("table.html?id="+tableid+"#2")
+        href(pttableresourceurl(tableid,sessionid))
     })
     dom("saveadjust").addEventListener("click",save)
     dom("ps").addEventListener("input",function(){
@@ -436,10 +444,14 @@ function init(){
     }
     api("GET","gettable/"+tableid,null,function(result){
         if(!result["success"]){
-            pttoast(result["data"]||stackadjusttext("loadtablefailed","讀取牌桌失敗"),"error")
+            if(!pttablefeatureback(result["data"],null,sessionid)){
+                pttoast(result["data"]||stackadjusttext("loadtablefailed","讀取牌桌失敗"),"error")
+            }
             return
         }
         state.row=result["data"]
+        sessionid=state.row["sessionid"]||sessionid
+        dom("back").href=pttableresourceurl(tableid,sessionid)
         api("GET","gethandcontext/"+tableid,null,function(contextresult){
             if(contextresult["success"]){
                 state.context=contextresult["data"]
@@ -449,9 +461,13 @@ function init(){
                 for(let i=state.seatinglist.length;i<=state.maxseat;i=i+1){
                     state.seatinglist.push(false)
                 }
+                loadcache()
+                render()
+            }else{
+                if(!pttablefeatureback(contextresult["data"],tableid,sessionid)){
+                    pttoast(contextresult["data"]||stackadjusttext("loadtablefailed","讀取牌桌失敗"),"error")
+                }
             }
-            loadcache()
-            render()
         })
     })
 }
@@ -459,16 +475,30 @@ function init(){
 function loadexisting(){
     settext("pagetitle",stackadjusttext("pagetitle","編輯籌碼校正"))
     settext("savestatus",stackadjusttext("loading","載入中..."))
+    const TARGET=pttableresourceurl(tableid,sessionid)
+    if(!ptresourceid(handid)){
+        ptresourceback("ERROR_hand_not_found",TARGET)
+        return
+    }
     api("GET","gethand/"+handid,null,function(result){
         if(!result["success"]){
+            if(pttablefeatureback(result["data"],tableid,sessionid)){
+                return
+            }
             settext("savestatus",stackadjusttext("loadfailed","載入失敗"))
             pttoast(result["data"]||stackadjusttext("loadrecordfailed","讀取紀錄失敗"),"error")
             return
         }
         let hand=result["data"]
+        if(hand["tableid"]!=tableid){
+            ptresourceback("ERROR_hand_not_found",TARGET)
+            return
+        }
+        sessionid=hand["sessionid"]||sessionid
+        dom("back").href=pttableresourceurl(tableid,sessionid)
         if((hand["recordtype"]||"hand")!="stackadjustment"){
             pttoast(stackadjusttext("notadjustrecord","這不是籌碼校正紀錄"),"error")
-            href("table.html?id="+tableid+"#2")
+            href(pttableresourceurl(tableid,sessionid))
             return
         }
         state.row={ name: hand["tablename"],token: hand["tabletoken"],gametype: hand["gametype"] }

@@ -326,25 +326,6 @@ const DEFAULTPAYOUTS=[
 
 const DEFAULTMARQUEE=controltext("defaultmarquee")
 
-// 智能獎金分配模板 (各 ITM 人數對應的標準曲線，數值為百分比，總和 100)
-const ITMTEMPLATES={
-	1: [100],
-	2: [65, 35],
-	3: [50, 30, 20],
-	4: [40, 26, 20, 14],
-	5: [38, 24, 17, 13, 8],
-	6: [35, 22, 16, 12, 9, 6],
-	7: [33, 21, 15, 11, 9, 7, 4],
-	8: [30, 19, 14, 11, 9, 7, 5.5, 4.5],
-	9: [28, 18, 13, 10.5, 8.5, 7, 6, 5, 4],
-	10: [26, 17, 12, 10, 8, 7, 6, 5.5, 4.8, 3.7],
-	11: [25, 16, 11.5, 9.5, 8, 6.5, 5.5, 5, 4.5, 4.5, 4],
-	12: [24, 15, 11, 9, 7.5, 6.5, 5.5, 5, 4.5, 4, 4, 4],
-	13: [23, 14.5, 11, 8.5, 7, 6, 5.5, 5, 4.5, 4, 3.8, 3.6, 3.6],
-	14: [22, 14, 10, 8, 7, 6, 5.5, 5, 4.5, 4, 3.8, 3.5, 3.5, 3.2],
-	15: [20, 13, 10, 8, 7, 6, 5.5, 5, 4.5, 4.2, 4, 3.8, 3.5, 3, 2.5],
-}
-
 const STATE={
 	tournName: '',
 	subtitle: '',
@@ -371,6 +352,7 @@ const STATE={
 	guaranteedPrize: 0,
 	itmMode: 'pct',         // 'pct' | 'count'
 	itmPct: 15,             // 百分比 (基於總入場人數)
+	autoPayout: false,      // 報名後自動更新獎池：開啟時依 itmPct 隨總入場人數重新分配獎金
 	itmCount: 7,            // 直接指定人數
 	defaultTimebankSeconds: 15,
 	timebankSoundOn: true,
@@ -381,10 +363,7 @@ let actionhistory=[]
 
 // ==== WebSocket 原生同步 (取代 localStorage + BroadcastChannel) ====
 // 此版本完全靠 WebSocket + REST 跟 DB 同步, 沒有 localStorage 持久化
-const SESSIONID=new URLSearchParams(location.search).get('sessionid')
-if(!SESSIONID||!/^\d+$/.test(SESSIONID)){
-	location.href='sessionlist.html'
-}
+const SESSIONID=new URLSearchParams(location.search).get("sessionid")
 
 let ws=null
 let wsready=false
@@ -462,6 +441,19 @@ function applyserverstate(serverstate){
 	// 不必關掉再重開才看得到新報名 (buildlinkedplayerlist 會沿用目前的搜尋條件)。
 	if(domgetid("modalLinkedPlayers")&&domgetid("modalLinkedPlayers").classList.contains("show")){
 		buildlinkedplayerlist()
+	}
+	// 報名後自動更新獎池：總入場人數變了 → 依記錄的 ITM % 算出的名次數和目前獎金分配不同時重新產生。
+	// 這裡 applyingfromserver 還是 true，save 會被擋，所以排到下一輪再送；
+	// 多個控制端同時收到時，第一個送出後 echo 回來名次數就一致了，其他端不會重送。
+	if(STATE.autoPayout){
+		setTimeout(function(){
+			if(STATE.autoPayout&&iscontrolready()&&itmCount()!=STATE.payouts.length){
+				STATE.itmCount=itmCount()
+				STATE.payouts=generateSmartPayouts(STATE.itmCount)
+				broadcast("auto-payout-entry")
+				render()
+			}
+		},0)
 	}
 }
 
@@ -635,7 +627,13 @@ function controlsavepayload(action){
 		payload["itmPct"]=STATE.itmPct
 	}else if(action=="itm-count"){
 		payload["itmCount"]=STATE.itmCount
-	}else if(action=="auto-itm"){
+	}else if(action=="auto-itm"||action=="auto-payout-entry"){
+		payload["payouts"]=STATE.payouts
+		payload["itmCount"]=STATE.itmCount
+	}else if(action=="auto-payout"){
+		payload["autoPayout"]=STATE.autoPayout
+		payload["itmMode"]=STATE.itmMode
+		payload["itmPct"]=STATE.itmPct
 		payload["payouts"]=STATE.payouts
 		payload["itmCount"]=STATE.itmCount
 	}else if(action=="bubble"){
@@ -678,6 +676,8 @@ function loadtimerstate(silent){
 			applyingfromserver=false
 			render()
 			setcontrolenabled(iscontrolready())
+		}else if(data&&data["success"]==false){
+			ptsessionfeatureback(data["data"],SESSIONID)
 		}
 	}).catch(function(error){
 		console.error("[control] gettimer failed:",error)
@@ -1311,11 +1311,15 @@ function loadcontrolaccess(){
 
 applycontrolstatictext()
 ensurecontrolworkbench()
-loadtimerstate()
-connectws()
-loadtableboard()
-loadcontrolaccess()
-setInterval(loadtableboard,20000)
+if(ptresourceid(SESSIONID)){
+	loadtimerstate()
+	connectws()
+	loadtableboard()
+	loadcontrolaccess()
+	setInterval(loadtableboard,20000)
+}else{
+	ptsessionfeatureback("ERROR_session_not_found",SESSIONID)
+}
 
 function timerplayerfunction(element){
 	requestedittimerplayer(element.dataset.timerPlayer,element.dataset.timerAction)
@@ -1656,49 +1660,70 @@ function itmCount() {
 	}else{
 		n=Math.round(STATE.totalEntries * (parseFloat(STATE.itmPct) || 0) / 100);
 	}
+	// 直接指定人數時，還沒有人入場（例如 Day2 沿用前日獎池、先排好獎金）不以入場人數封頂
+	if (STATE.itmMode == 'count' && STATE.totalEntries <= 0){
+		maxN=Math.max(1,n)
+	}
 	return Math.max(1, Math.min(n, maxN));
 }
 
-// 智能生成 n 人獎金分配；n <= 15 用模板，n > 15 用衰減公式
+// 智能生成 n 人獎金分配：依 payouttable.js 的 PAYOUTTABLE（Google 試算表）
+// 表格有這個名次數就直接用；沒有的就取前後兩欄內插：
+// 較小那欄沒有的名次沿用它最後一名的百分比，兩欄依距離加權後再 normalize 到 100
 function generateSmartPayouts(n) {
-	n=Math.max(1, Math.min(n, 100));
-	let pcts;
-	if(ITMTEMPLATES[n]){
-		pcts=ITMTEMPLATES[n].slice()
-	} else {
-		// 大型賽事：用衰減 (top-heavy)，再 normalize 到 100
-		let decay=0.82;
-		let raw=[];
-		let v=1;
-		for (let i=0; i < n; i=i+1){
-			raw.push(v);
-			v=v * decay;
+	const MAXPAID=PAYOUTTABLE[PAYOUTTABLE.length-1]["paid"]
+	n=Math.max(1,Math.min(n,MAXPAID))
+	let lower=PAYOUTTABLE[0]
+	let upper=PAYOUTTABLE[PAYOUTTABLE.length-1]
+	for(let i=0;i<PAYOUTTABLE.length;i=i+1){
+		let column=PAYOUTTABLE[i]
+		if(column["paid"]<=n&&column["paid"]>=lower["paid"]){
+			lower=column
 		}
-		let sum=0;
-		for(let i=0;i<raw.length;i=i+1){
-			sum=sum+raw[i];
+		if(column["paid"]>=n&&column["paid"]<upper["paid"]){
+			upper=column
 		}
-		pcts=[];
-		for(let i=0;i<raw.length;i=i+1){
-			pcts.push(Math.round(raw[i] / sum * 1000) / 10);
+	}
+	let raw=[]
+	if(lower["paid"]==n){
+		raw=lower["pct"].slice()
+	}else{
+		const WEIGHT=(n-lower["paid"])/(upper["paid"]-lower["paid"])
+		const LOWERLAST=lower["pct"][lower["pct"].length-1]
+		for(let i=0;i<n;i=i+1){
+			let lowerpct=LOWERLAST
+			if(i<lower["pct"].length){
+				lowerpct=lower["pct"][i]
+			}
+			raw.push(lowerpct*(1-WEIGHT)+upper["pct"][i]*WEIGHT)
 		}
+	}
+	let sum=0
+	for(let i=0;i<raw.length;i=i+1){
+		sum=sum+raw[i]
+	}
+	let pcts=[]
+	for(let i=0;i<raw.length;i=i+1){
+		pcts.push(Math.round(raw[i]/sum*100000)/1000)
 	}
 	// 修正捨入誤差，確保總和 = 100
-	let pcttotal=0;
+	let pcttotal=0
 	for(let i=0;i<pcts.length;i=i+1){
-		pcttotal=pcttotal+pcts[i];
+		pcttotal=pcttotal+pcts[i]
 	}
-	const DIFF=+(100 - pcttotal).toFixed(2);
-	if (Math.abs(DIFF) > 0.001) pcts[0]=+(pcts[0] + DIFF).toFixed(2);
-	let rows=[];
+	const DIFF=+(100-pcttotal).toFixed(3)
+	if(Math.abs(DIFF)>0.0001){
+		pcts[0]=+(pcts[0]+DIFF).toFixed(3)
+	}
+	let rows=[]
 	for(let i=0;i<pcts.length;i=i+1){
 		rows.push({
-			rank: String(i + 1),
-			pct: pcts[i] / 100,
-			color: "#cbd5e1",
-		});
+			"rank": String(i+1),
+			"pct": pcts[i]/100,
+			"color": "#cbd5e1"
+		})
 	}
-	return rows;
+	return rows
 }
 
 // Render
@@ -2011,6 +2036,13 @@ function renderbase() {
 	// ITM section
 	domgetid('itmSegPct').classList.toggle('active', STATE.itmMode == 'pct');
 	domgetid('itmSegCount').classList.toggle('active', STATE.itmMode == 'count');
+	domgetid('btnAutoPayout').classList.toggle('btn-primary', STATE.autoPayout == true);
+	domgetid('btnAutoPayout').classList.toggle('btn-ghost', STATE.autoPayout != true);
+	if(STATE.autoPayout){
+		value(domgetid('btnAutoPayout'), controltext("autopayouton")+" ("+STATE.itmPct+"%)")
+	}else{
+		value(domgetid('btnAutoPayout'), controltext("autopayoutoff"))
+	}
 	if(STATE.itmMode == 'pct'){
 		style(domgetid('itmPctRow'), [["display", 'flex']])
 	}else{
@@ -2989,7 +3021,10 @@ domgetid('itmCountIn').addEventListener('change', function(){
 		showToast(controltext("invalidcount"), 'err');
 		return;
 	}
-	STATE.itmCount=Math.min(v, STATE.totalEntries);
+	STATE.itmCount=v
+	if (0 < STATE.totalEntries){
+		STATE.itmCount=Math.min(v, STATE.totalEntries)
+	}
 	sndConfirm();
 	broadcast('itm-count');
 	render();
@@ -3012,6 +3047,26 @@ domgetid('btnAutoITM').addEventListener('click', function(){
 		broadcast('auto-itm');
 		render();
 	})
+});
+
+// 報名後自動更新獎池：開啟時記下目前 ITM 是幾 %（直接指定人數模式就換算成 %），之後依此 % 隨報名重算
+domgetid('btnAutoPayout').addEventListener('click', function(){
+	ensureAudio();
+	STATE.autoPayout=!STATE.autoPayout;
+	if(STATE.autoPayout){
+		if(STATE.itmMode == 'count' && STATE.totalEntries > 0){
+			STATE.itmPct=Math.round(itmCount() / STATE.totalEntries * 10000) / 100;
+		}
+		STATE.itmMode='pct';
+		STATE.itmCount=itmCount();
+		STATE.payouts=generateSmartPayouts(STATE.itmCount);
+		setLastAction(controltext("autopayoutonaction")+STATE.itmPct+"%");
+	}else{
+		setLastAction(controltext("autopayoutoffaction"));
+	}
+	sndConfirm();
+	broadcast('auto-payout');
+	render();
 });
 
 // Presets
@@ -3139,6 +3194,7 @@ domgetid('btnReset').addEventListener('click', function(){
 			guaranteedPrize: 0,
 			itmMode: 'pct',
 			itmPct: 15,
+			autoPayout: false,
 			itmCount: 7,
 			defaultTimebankSeconds: 15,
 			timebankSoundOn: true,
@@ -3187,5 +3243,7 @@ document.addEventListener('click', function(){
 // Init
 render();
 // 品牌設定不在 STATE 裡(它存在 session 表), render() 帶不到, 要另外讀一次
-loadbrandsetting();
-setInterval(tick, 200);
+if(ptresourceid(SESSIONID)){
+	loadbrandsetting()
+	setInterval(tick,200)
+}

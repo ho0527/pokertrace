@@ -175,32 +175,53 @@ function buildprizereceiptdata(d){
 	}
 }
 
+function checkinfallbackurl(reason){
+	const SOURCE=getget("from")
+	if(SOURCE=="scan"){
+		if(reason!="ERROR_session_not_found"&&ptresourceid(sessionid)){
+			return "scan.html?sessionid="+sessionid
+		}
+		return "scan.html"
+	}
+	if(reason=="ERROR_session_not_found"){
+		return "sessionlist.html"
+	}
+	if(SOURCE!="session"&&ptresourceid(sessionid)){
+		return "register.html?sessionid="+sessionid
+	}
+	return ptsessionresourceurl(sessionid)
+}
+
 function loadcheckin(){
+	if(!weblsget(WEBLSNAME+"signin")){
+		return
+	}
 	// r(報名id) 優先照舊走 getcheckininfo；只有 entry(入場編號) 時走 getcheckininfobyentry，需要 s(場次id)。
 	let requesturl=""
 	let entryed=false
-	if(registrationid){
+	if(ptresourceid(registrationid)){
 		requesturl=AJAXURL+"getcheckininfo/"+encodeURIComponent(registrationid)
-	}else if(entryno&&sessionid){
+	}else if(!registrationid&&entryno&&ptresourceid(sessionid)){
 		requesturl=AJAXURL+"getcheckininfobyentry/"+encodeURIComponent(sessionid)+"/"+encodeURIComponent(entryno)
 		entryed=true
 	}
 	if(!requesturl){
-		let message=checkintext("missingparam")
-		if(entryno&&!sessionid){
-			message=checkintext("missingsession")
+		let reason="ERROR_registration_not_found"
+		if(entryno&&!ptresourceid(sessionid)){
+			reason="ERROR_session_not_found"
 		}
-		innerhtml("#checkinmain",checkinerrorcard(message),false)
+		ptresourceback(reason,checkinfallbackurl(reason))
 		return
 	}
 	ajax("GET",requesturl,function(event,data){
 		if(!data["success"]){
-			let message=pterror(data["data"]||checkintext("loadfail"))
-			// 手動輸入查不到時要指名是入場編號打錯，不要顯示看不懂的「找不到報名資料」。
-			if(entryed&&data["data"]=="ERROR_registration_not_found"){
-				message=checkintext("entrynotfound")
+			let reason=data["data"]
+			if(entryed&&reason=="ERROR_registration_not_found"){
+				reason="ERROR_checkin_entry_not_found"
 			}
-			innerhtml("#checkinmain",checkinerrorcard(message),false)
+			if(!ptresourceback(reason,checkinfallbackurl(reason))){
+				innerhtml("#checkinmain",checkinerrorcard(pterror(reason||checkintext("loadfail"))),false)
+			}
 			return
 		}
 		rendercheckin(data["data"])

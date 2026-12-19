@@ -19,14 +19,46 @@
 	</head>
 	<body>
 		<div class="box" data-copyignore>
-			<div class="title"><span class="dot"></span>目前離線 / Offline</div>
+			<div class="title"><span class="dot"></span><span id="offlinetitle">目前離線 / Offline</span></div>
 			<div class="desc">
-				偵測不到網路連線。已快取的頁面仍可瀏覽；恢復連線後請重新整理。<br>
-				No network connection. Cached pages still work; reload once you are back online.
+				<span id="offlinedescription">偵測不到網路連線。已快取的頁面仍可瀏覽；恢復連線後請重新整理。</span>
 			</div>
 			<input type="button" class="btn" id="retry" value="重新整理 / Retry">
 		</div>
 		<script>
+			const OFFLINETEXT={
+				"zhtw": {
+					"pagetitle": "離線 - PokerTrace",
+					"title": "目前離線",
+					"description": "偵測不到網路連線。已快取的頁面仍可瀏覽；恢復連線後請重新整理。",
+					"retry": "重新整理"
+				},
+				"en": {
+					"pagetitle": "Offline - PokerTrace",
+					"title": "You Are Offline",
+					"description": "No network connection. Cached pages still work; reload once you are back online.",
+					"retry": "Retry"
+				}
+			}
+			let offlinelanguage="zhtw"
+			try{
+				offlinelanguage=localStorage.getItem("pokertrace-language")||"zhtw"
+			}catch(error){
+				offlinelanguage="zhtw"
+			}
+			if(!OFFLINETEXT[offlinelanguage]){
+				offlinelanguage="zhtw"
+			}
+			const OFFLINECOPY=OFFLINETEXT[offlinelanguage]
+			let offlinelang="zh-Hant"
+			if(offlinelanguage=="en"){
+				offlinelang="en"
+			}
+			document.documentElement.lang=offlinelang
+			document.title=OFFLINECOPY["pagetitle"]
+			document.getElementById("offlinetitle").textContent=OFFLINECOPY["title"]
+			document.getElementById("offlinedescription").textContent=OFFLINECOPY["description"]
+			document.getElementById("retry").value=OFFLINECOPY["retry"]
 			document.getElementById("retry").addEventListener("click",function(){
 				location.reload()
 			})

@@ -23,7 +23,13 @@ onclick("#back",function(element,event){
 //
 // 取現有最大編號 +1；一張桌都沒有就從 1 開始。抓不到清單時**不填**，
 // 讓使用者自己輸入，總比塞一個可能撞號的值好。
-ajax("GET",AJAXURL+"gettablelist/"+sessionid,function(event,data){
+function loadtablenumber(){
+	ajax("GET",AJAXURL+"gettablelist/"+sessionid,applytablenumber,null,[
+		["Authorization","Bearer "+weblsget(WEBLSNAME+"token")]
+	])
+}
+
+function applytablenumber(event,data){
 	if(data["success"]){
 		let rows=data["data"]||[]
 		let maxno=0
@@ -35,12 +41,23 @@ ajax("GET",AJAXURL+"gettablelist/"+sessionid,function(event,data){
 		}
 		value("#no",maxno+1)
 	}
-},null,[
-	["Authorization","Bearer "+weblsget(WEBLSNAME+"token")]
-])
+}
 
-ajax("GET",AJAXURL+"getsession/"+sessionid,function(event,data){
+function loadnewtable(){
+	if(!ptresourceid(sessionid)){
+		if(weblsget(WEBLSNAME+"signin")){
+			ptresourceback("ERROR_session_not_found")
+		}
+		return
+	}
+	ajax("GET",AJAXURL+"getsession/"+sessionid,applynewtable,null,[
+		["Authorization","Bearer "+weblsget(WEBLSNAME+"token")]
+	])
+}
+
+function applynewtable(event,data){
 	if(data["success"]){
+		loadtablenumber()
 		onclick("#back",function(element,event){
 			href("session.html?id="+sessionid+"#1")
 		})
@@ -104,10 +121,9 @@ ajax("GET",AJAXURL+"getsession/"+sessionid,function(event,data){
 				["Authorization","Bearer "+weblsget(WEBLSNAME+"token")]
 			])
 		})
-	}else{
-		pttoast(newtabletext("sessionnotfound","查無指定場次"),"error")
-		href("sessionlist.html")
+	}else if(!ptresourceback(data["data"])){
+		pttoast(data["data"]||newtabletext("sessionnotfound","查無指定場次"),"error")
 	}
-},null,[
-	["Authorization","Bearer "+weblsget(WEBLSNAME+"token")]
-])
+}
+
+loadnewtable()

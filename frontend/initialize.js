@@ -344,7 +344,9 @@ appuistyle.textContent=`
 	input[type="button"]:not(:disabled):active,
 	input[type="submit"]:not(:disabled):active,
 	input[type="reset"]:not(:disabled):active,
-	[role="button"]:not(:disabled):active {
+	[role="button"]:not(:disabled):not(tr):active {
+		/* tr 排除：場次列表的列有 cursor-pointer，會被 ptenhanceclickableelements 補上 role=button，
+		   按下時整列縮向中間，列裡的「編輯」連結就從游標底下移開、點擊落空 */
 		transform: scale(0.97);
 	}
 
@@ -1436,6 +1438,10 @@ function ptenterfindsubmit(input){
 	var hops=0
 	while(node&&node!=document.body&&hops<8){
 		if(node.querySelectorAll){
+			// 同一區塊裡明確標了 data-entersubmit 的按鈕優先，
+			// 否則排在前面的「匯入 xxx」這類按鈕會因文字比對先被選中
+			var marked=node.querySelector("input[data-entersubmit],button[data-entersubmit]")
+			if(marked&&!marked.disabled&&marked.offsetParent!=null){ return marked }
 			var btns=node.querySelectorAll("input[type=button],input[type=submit],button")
 			var j=0
 			for(j=0;j<btns.length;j=j+1){
@@ -1710,7 +1716,8 @@ function canshowautobackbutton(){
 		"structure.html",
 		"structureedit.html",
 		"serieslist.html",
-		"payoutedit.html"
+		"payoutedit.html",
+		"quickhand.html"
 	]
 	for(let i=0;i<blocked.length;i=i+1){
 		if(current==blocked[i]){
@@ -1794,7 +1801,9 @@ function pttoolstatefieldlist(){
 		if(type=="button"||type=="submit"||type=="reset"||type=="file"||type=="password"||type=="hidden"){
 			skipped=true
 		}
-		if(field.closest("#navigationbar")||field.closest("#footer")||field.closest("#pttoolactionbar")){
+		// data-ptnotoolstate：該區塊有自己的狀態保存（例如 range.html 的情境設定存在 gtostate、
+		// 還要讓分享連結的 query 優先），共用還原會在載入後把舊值塞回去蓋掉它
+		if(field.closest("#navigationbar")||field.closest("#footer")||field.closest("#pttoolactionbar")||field.closest("[data-ptnotoolstate]")){
 			skipped=true
 		}
 		if(!skipped){
@@ -1878,7 +1887,7 @@ function pttoolstaterestore(){
 	}
 }
 
-// 複製用的純文字：把主卡片整個複製一份，把每個輸入控制項換成它「目前的值」，
+// 複製用的純文字：複製各功能卡片（排除 SEO 說明），把輸入控制項換成它「目前的值」，
 // 再取 textContent。這樣不必知道任何一頁的結構，就能同時帶出標籤與使用者填的數字。
 function pttoolresulttext(){
 	const CARDLIST=document.querySelectorAll("section[class*=\"rounded-[28px]\"]")
@@ -2834,7 +2843,7 @@ innerhtml("#footer",`
 				<a href="contact.html" class="sitefooterlink hover:text-emerald-400">${TRANSLATE[LANGUAGE]["footer"]["contact"]}</a>
 			</div>
 			<div class="sitefooternote text-xs text-gray-500">
-				${TRANSLATE[LANGUAGE]["footer"]["version"]} v0.2.0
+				${TRANSLATE[LANGUAGE]["footer"]["version"]} v0.3.0
 			</div>
 		</div>
 	</footer>
@@ -3039,6 +3048,104 @@ function pttoast(message,type){
 			}
 		},220)
 	},2200)
+}
+
+// 只有頁面必要的資料查無或無權檢視時，才往上層頁面導向。
+const PTRESOURCEERRORLIST=[
+	"ERROR_session_not_found",
+	"ERROR_table_not_found",
+	"ERROR_hand_not_found",
+	"ERROR_series_not_found",
+	"ERROR_registration_not_found",
+	"ERROR_checkin_entry_not_found",
+	"ERROR_verifytoken_invalid",
+	"ERROR_no_permission"
+]
+let ptresourcebackstarted=false
+
+function ptresourceid(value){
+	const ID=String(value||"")
+	return /^[0-9]{1,19}$/.test(ID)&&/[1-9]/.test(ID)&&(ID.length<19||ID<="9223372036854775807")
+}
+
+function ptsessionresourceurl(sessionid,tab="#overview-general"){
+	if(ptresourceid(sessionid)){
+		return "session.html?id="+sessionid+tab
+	}
+	return "sessionlist.html"
+}
+
+function pttableresourceurl(tableid,sessionid){
+	if(!ptresourceid(tableid)){
+		return ptsessionresourceurl(sessionid,"#list")
+	}
+	let url="table.html?id="+tableid
+	if(ptresourceid(sessionid)){
+		url=url+"&sessionid="+sessionid
+	}
+	return url+"#2"
+}
+
+function pttablefeatureback(reason,tableid,sessionid){
+	let target="sessionlist.html"
+	if(reason=="ERROR_table_not_found"){
+		target=ptsessionresourceurl(sessionid,"#list")
+	}else if(reason!="ERROR_session_not_found"){
+		target=pttableresourceurl(tableid,sessionid)
+	}
+	return ptresourceback(reason,target)
+}
+
+function ptsessionfeatureback(reason,sessionid,tab="#overview-general"){
+	let target="index.html"
+	if(weblsget(WEBLSNAME+"signin")||weblsget(WEBLSNAME+"token")){
+		target="sessionlist.html"
+		if(reason=="ERROR_no_permission"){
+			target=ptsessionresourceurl(sessionid,tab)
+		}
+	}
+	return ptresourceback(reason,target)
+}
+
+function ptresourceback(reason,target="sessionlist.html"){
+	if(!PTRESOURCEERRORLIST.includes(reason)){
+		return false
+	}
+	if(!ptresourcebackstarted){
+		const CURRENT=new URL(location.href)
+		const TARGET=new URL(target,CURRENT)
+		const ORIGINAL=CURRENT.searchParams.get("unavailable")
+		let message=reason
+		if(PTRESOURCEERRORLIST.includes(ORIGINAL)){
+			message=ORIGINAL
+		}
+		TARGET.searchParams.set("unavailable",message)
+		ptresourcebackstarted=true
+		location.replace(TARGET.href)
+	}
+	return true
+}
+
+function ptshowresourceback(){
+	const CURRENT=new URL(location.href)
+	const REASON=CURRENT.searchParams.get("unavailable")
+	if(!ptresourcebackstarted&&PTRESOURCEERRORLIST.includes(REASON)){
+		CURRENT.searchParams.delete("unavailable")
+		history.replaceState(history.state,"",CURRENT.href)
+		if(weblsget(WEBLSNAME+"signin")&&ptcanrememberreturnpage()){
+			ptrememberreturnpage()
+		}
+		let message=REASON
+		if(REASON=="ERROR_checkin_entry_not_found"){
+			message=(TRANSLATE[LANGUAGE]||TRANSLATE["zhtw"])["checkinpage"]["entrynotfound"]
+		}
+		pttoast(message,"error")
+	}
+}
+
+// 上層詳情頁由自己的資料載入成功後顯示，避免在還要繼續往上退的頁面出現。
+if(["index.html","sessionlist.html","serieslist.html"].includes(CURRENTPAGENAME)){
+	ptinitafterbody(ptshowresourceback)
 }
 
 function ptauthtarget(reasonkey){
@@ -4680,3 +4787,326 @@ if(!document.querySelector("script[data-ptcopydata]")){
 	COPYDATASCRIPT.setAttribute("data-ptcopydata","")
 	document.head.appendChild(COPYDATASCRIPT)
 }
+
+let ptdatetimeinput=null
+let ptdatetimevalue={}
+let ptdatetimepreviousoverflow=""
+
+function ptisdatetimefield(element){
+	let matched=false
+	if(element&&element.tagName=="INPUT"&&["date","time","datetime-local","month"].includes(element.type)){
+		matched=true
+	}
+	return matched
+}
+
+function ptpadatetime(value){
+	let text=String(value)
+	if(text.length<2){
+		text="0"+text
+	}
+	return text
+}
+
+function ptparsedatetimevalue(element){
+	let now=new Date()
+	let datepart=""
+	let timepart=""
+	if(element.value){
+		if(element.type=="time"){
+			timepart=element.value
+		}else{
+			let partlist=element.value.split("T")
+			datepart=partlist[0]
+			if(partlist.length>1){
+				timepart=partlist[1]
+			}
+		}
+	}
+	let datepartlist=datepart.split("-")
+	let timepartlist=timepart.split(":")
+	let year=Number(datepartlist[0])||now.getFullYear()
+	let month=Number(datepartlist[1])||now.getMonth()+1
+	let day=Number(datepartlist[2])||now.getDate()
+	let hour=Number(timepartlist[0])
+	let minute=Number(timepartlist[1])
+	let second=Number(timepartlist[2])
+	if(!timepart){
+		hour=now.getHours()
+		minute=now.getMinutes()
+		second=0
+	}
+	if(!Number.isFinite(hour)){ hour=0 }
+	if(!Number.isFinite(minute)){ minute=0 }
+	if(!Number.isFinite(second)){ second=0 }
+	let lastday=new Date(year,month,0).getDate()
+	if(day>lastday){ day=lastday }
+	return {"year":year,"month":month,"day":day,"hour":hour,"minute":minute,"second":second}
+}
+
+function ptmonthdaycount(year,month){
+	return new Date(year,month,0).getDate()
+}
+
+function ptgetdatetimewheelvalues(name){
+	let valuelist=[]
+	if(name=="year"){
+		let startyear=Math.min(1900,ptdatetimevalue["year"])
+		let endyear=Math.max(2100,ptdatetimevalue["year"])
+		for(let year=startyear;year<=endyear;year=year+1){ valuelist.push(year) }
+	}else if(name=="month"){
+		for(let month=1;month<=12;month=month+1){ valuelist.push(month) }
+	}else if(name=="day"){
+		for(let day=1;day<=ptmonthdaycount(ptdatetimevalue["year"],ptdatetimevalue["month"]);day=day+1){ valuelist.push(day) }
+	}else if(name=="hour"){
+		for(let hour=0;hour<=23;hour=hour+1){ valuelist.push(hour) }
+	}else if(name=="minute"||name=="second"){
+		for(let minute=0;minute<=59;minute=minute+1){ valuelist.push(minute) }
+	}
+	return valuelist
+}
+
+function ptformatdatetimewheel(name,value){
+	let text=String(value)
+	if(name!="year"){
+		text=ptpadatetime(value)
+	}
+	return text
+}
+
+function ptrenderdatetimewheel(name){
+	let container=domgetid("ptdatetimeWheels")
+	let wheel=container?container.querySelector('[data-wheel="'+name+'"]'):null
+	if(wheel){
+		let valuelist=ptgetdatetimewheelvalues(name)
+		wheel.innerHTML=""
+		wheel.setAttribute("aria-valuemin",valuelist[0])
+		wheel.setAttribute("aria-valuemax",valuelist[valuelist.length-1])
+		let topspacer=document.createElement("div")
+		topspacer.className="ptdatetimewheelspacer"
+		wheel.appendChild(topspacer)
+		for(let i=0;i<valuelist.length;i=i+1){
+			let option=document.createElement("div")
+			option.className="ptdatetimeoption"
+			if(valuelist[i]==ptdatetimevalue[name]){ option.classList.add("ptdatetimeselected") }
+			option.setAttribute("data-value",valuelist[i])
+			option.textContent=ptformatdatetimewheel(name,valuelist[i])
+			wheel.appendChild(option)
+		}
+		let bottomspacer=document.createElement("div")
+		bottomspacer.className="ptdatetimewheelspacer"
+		wheel.appendChild(bottomspacer)
+		let selected=wheel.querySelector('[data-value="'+ptdatetimevalue[name]+'"]')
+		if(selected){ selected.scrollIntoView({"block":"center"}) }
+	}
+}
+
+function ptupdatedatetimesummary(){
+	let date=new Date(ptdatetimevalue["year"],ptdatetimevalue["month"]-1,ptdatetimevalue["day"])
+	let weekdaylist=LANGUAGE=="en"?["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"]:["週日","週一","週二","週三","週四","週五","週六"]
+	let summary=domgetid("ptdatetimeSummary")
+	let text=""
+	if(ptdatetimeinput.type=="time"){
+		text=ptpadatetime(ptdatetimevalue["hour"])+"："+ptpadatetime(ptdatetimevalue["minute"])
+	}else if(ptdatetimeinput.type=="month"){
+		text=ptdatetimevalue["year"]+"/"+ptpadatetime(ptdatetimevalue["month"])
+	}else{
+		text=ptdatetimevalue["year"]+"/"+ptpadatetime(ptdatetimevalue["month"])+"/"+ptpadatetime(ptdatetimevalue["day"])+" "+weekdaylist[date.getDay()]
+		if(ptdatetimeinput.type=="datetime-local"){
+			text=text+"<br>"+ptpadatetime(ptdatetimevalue["hour"])+"："+ptpadatetime(ptdatetimevalue["minute"])
+		}
+	}
+	if(summary){ summary.innerHTML=text }
+}
+
+function ptrenderdatetimewheels(){
+	let container=domgetid("ptdatetimeWheels")
+	if(container){
+		let wheelnamelist=[]
+		if(ptdatetimeinput.type=="date"||ptdatetimeinput.type=="datetime-local"){
+			wheelnamelist.push("year")
+			wheelnamelist.push("month")
+			wheelnamelist.push("day")
+		}
+		if(ptdatetimeinput.type=="month"){
+			wheelnamelist.push("year")
+			wheelnamelist.push("month")
+		}
+		if(ptdatetimeinput.type=="time"||ptdatetimeinput.type=="datetime-local"){
+			wheelnamelist.push("hour")
+			wheelnamelist.push("minute")
+		}
+		container.innerHTML=""
+		container.style.gridTemplateColumns="repeat("+wheelnamelist.length+",minmax(0,1fr))"
+		for(let i=0;i<wheelnamelist.length;i=i+1){
+			let name=wheelnamelist[i]
+			let valuelist=ptgetdatetimewheelvalues(name)
+			let wheel=document.createElement("div")
+			wheel.className="ptdatetimewheel"
+			wheel.setAttribute("role","spinbutton")
+			wheel.setAttribute("tabindex","0")
+			wheel.setAttribute("data-wheel",name)
+			wheel.setAttribute("aria-valuemin",valuelist[0])
+			wheel.setAttribute("aria-valuemax",valuelist[valuelist.length-1])
+			wheel.setAttribute("aria-valuenow",ptdatetimevalue[name])
+			wheel.setAttribute("aria-label",LANGUAGE=="en"?name:(name=="year"?"年":name=="month"?"月":name=="day"?"日":name=="hour"?"時":name=="minute"?"分":"秒"))
+			let topspacer=document.createElement("div")
+			topspacer.className="ptdatetimewheelspacer"
+			wheel.appendChild(topspacer)
+			for(let j=0;j<valuelist.length;j=j+1){
+				let option=document.createElement("div")
+				option.className="ptdatetimeoption"
+				if(valuelist[j]==ptdatetimevalue[name]){ option.classList.add("ptdatetimeselected") }
+				option.setAttribute("data-value",valuelist[j])
+				option.textContent=ptformatdatetimewheel(name,valuelist[j])
+				wheel.appendChild(option)
+			}
+			let bottomspacer=document.createElement("div")
+			bottomspacer.className="ptdatetimewheelspacer"
+			wheel.appendChild(bottomspacer)
+			container.appendChild(wheel)
+			let selected=wheel.querySelector('[data-value="'+ptdatetimevalue[name]+'"]')
+			if(selected){ selected.scrollIntoView({"block":"center"}) }
+		}
+		ptupdatedatetimesummary()
+	}
+}
+
+function ptopenmobiledatetimepicker(element){
+	if(ptisdatetimefield(element)&&!element.disabled&&window.matchMedia("(max-width: 767px)").matches){
+		ptdatetimeinput=element
+		ptdatetimevalue=ptparsedatetimevalue(element)
+		if(!domgetid("ptdatetimecover")){
+			let cover=document.createElement("div")
+			cover.id="ptdatetimecover"
+			cover.className="ptdatetimecover"
+			cover.setAttribute("role","presentation")
+			cover.innerHTML='<section class="ptdatetimedialog" role="dialog" aria-modal="true" aria-labelledby="ptdatetimeTitle"><header class="ptdatetimehead"><span id="ptdatetimeTitle"></span><input type="button" class="ptdatetimeclose" aria-label="關閉" value="×"></header><div class="ptdatetimesummary" id="ptdatetimeSummary"></div><div class="ptdatetimewheels" id="ptdatetimeWheels"></div><footer class="ptdatetimeactions"><input type="button" class="ptdatetimeconfirm" id="ptdatetimeConfirm" value="確定"></footer></section>'
+			document.body.appendChild(cover)
+		}
+		let englished=LANGUAGE=="en"
+		let title=ptdatetimeinput.type=="time"?(englished?"Select time":"選擇時間"):ptdatetimeinput.type=="month"?(englished?"Select month":"選擇月份"):ptdatetimeinput.type=="datetime-local"?(englished?"Select date and time":"選擇日期與時間"):(englished?"Select date":"選擇日期")
+		domgetid("ptdatetimeTitle").textContent=title
+		domgetid("ptdatetimeConfirm").value=englished?"Confirm":"確定"
+		domgetid("ptdatetimecover").classList.add("ptdatetimeopen")
+		ptdatetimepreviousoverflow=document.body.style.overflow
+		document.body.style.overflow="hidden"
+		ptrenderdatetimewheels()
+		domgetid("ptdatetimeConfirm").focus({"preventScroll":true})
+		if(domgetid("ptdatetimeWheels").getAttribute("data-ptbound")!="1"){
+			domgetid("ptdatetimeWheels").setAttribute("data-ptbound","1")
+			domgetid("ptdatetimeWheels").addEventListener("scroll",function(event){
+				let wheel=event.target.closest(".ptdatetimewheel")
+				if(wheel){
+					let name=wheel.getAttribute("data-wheel")
+					let optionlist=wheel.querySelectorAll(".ptdatetimeoption")
+					let wheelrectangle=wheel.getBoundingClientRect()
+					let center=wheelrectangle.top+wheel.clientHeight/2
+					let selectedindex=0
+					let distance=Infinity
+					for(let i=0;i<optionlist.length;i=i+1){
+						let optionrectangle=optionlist[i].getBoundingClientRect()
+						let nextdistance=Math.abs(optionrectangle.top+optionrectangle.height/2-center)
+						optionlist[i].classList.remove("ptdatetimeselected")
+						if(nextdistance<distance){ distance=nextdistance; selectedindex=i }
+					}
+					optionlist[selectedindex].classList.add("ptdatetimeselected")
+					let nextvalue=Number(optionlist[selectedindex].getAttribute("data-value"))
+					wheel.setAttribute("aria-valuenow",nextvalue)
+					if(ptdatetimevalue[name]!=nextvalue){
+						ptdatetimevalue[name]=nextvalue
+						if(name=="year"||name=="month"){
+							let maxday=ptmonthdaycount(ptdatetimevalue["year"],ptdatetimevalue["month"])
+							if(ptdatetimevalue["day"]>maxday){ ptdatetimevalue["day"]=maxday }
+							ptrenderdatetimewheel("day")
+						}
+						ptupdatedatetimesummary()
+					}
+				}
+			}, {"passive":true,"capture":true})
+			domgetid("ptdatetimeWheels").addEventListener("click",function(event){
+				let option=event.target.closest(".ptdatetimeoption")
+				if(option){ option.scrollIntoView({"block":"center","behavior":"smooth"}) }
+			})
+			domgetid("ptdatetimeWheels").addEventListener("keydown",function(event){
+				let wheel=event.target.closest(".ptdatetimewheel")
+				if(wheel&&(event.key=="ArrowUp"||event.key=="ArrowDown")){
+					event.preventDefault()
+					let name=wheel.getAttribute("data-wheel")
+					let valuelist=ptgetdatetimewheelvalues(name)
+					let currentindex=valuelist.indexOf(ptdatetimevalue[name])
+					let nextindex=currentindex
+					if(event.key=="ArrowUp"&&currentindex>0){ nextindex=currentindex-1 }
+					if(event.key=="ArrowDown"&&currentindex<valuelist.length-1){ nextindex=currentindex+1 }
+					ptdatetimevalue[name]=valuelist[nextindex]
+					wheel.setAttribute("aria-valuenow",ptdatetimevalue[name])
+					if(name=="year"||name=="month"){
+						let maxday=ptmonthdaycount(ptdatetimevalue["year"],ptdatetimevalue["month"])
+						if(ptdatetimevalue["day"]>maxday){ ptdatetimevalue["day"]=maxday }
+						ptrenderdatetimewheel("day")
+					}
+					let selected=wheel.querySelector('[data-value="'+ptdatetimevalue[name]+'"]')
+					if(selected){ selected.scrollIntoView({"block":"center","behavior":"smooth"}) }
+					ptupdatedatetimesummary()
+				}
+			})
+		}
+		domgetid("ptdatetimecover").onclick=function(event){
+			if(event.target.id=="ptdatetimecover"||event.target.classList.contains("ptdatetimeclose")){
+				ptclosedatetimepicker()
+			}
+			if(event.target.id=="ptdatetimeConfirm"){
+				ptconfirmdatetimepicker()
+			}
+		}
+		document.addEventListener("keydown",ptdatetimekeydown)
+	}
+}
+
+function ptclosedatetimepicker(){
+	let cover=domgetid("ptdatetimecover")
+	if(cover){ cover.classList.remove("ptdatetimeopen") }
+	document.body.style.overflow=ptdatetimepreviousoverflow
+	document.removeEventListener("keydown",ptdatetimekeydown)
+}
+
+function ptconfirmdatetimepicker(){
+	let value=""
+	if(ptdatetimeinput.type=="date"){
+		value=ptdatetimevalue["year"]+"-"+ptpadatetime(ptdatetimevalue["month"])+"-"+ptpadatetime(ptdatetimevalue["day"])
+	}else if(ptdatetimeinput.type=="month"){
+		value=ptdatetimevalue["year"]+"-"+ptpadatetime(ptdatetimevalue["month"])
+	}else if(ptdatetimeinput.type=="time"){
+		value=ptpadatetime(ptdatetimevalue["hour"])+":"+ptpadatetime(ptdatetimevalue["minute"])
+	}else{
+		value=ptdatetimevalue["year"]+"-"+ptpadatetime(ptdatetimevalue["month"])+"-"+ptpadatetime(ptdatetimevalue["day"])+"T"+ptpadatetime(ptdatetimevalue["hour"])+":"+ptpadatetime(ptdatetimevalue["minute"])
+	}
+	ptdatetimeinput.value=value
+	ptdatetimeinput.dispatchEvent(new Event("input",{"bubbles":true}))
+	ptdatetimeinput.dispatchEvent(new Event("change",{"bubbles":true}))
+	ptclosedatetimepicker()
+}
+
+function ptdatetimekeydown(event){
+	if(event.key=="Escape"){
+		event.preventDefault()
+		ptclosedatetimepicker()
+	}else if(event.key=="Tab"){
+		let closebutton=domgetid("ptdatetimecover").querySelector(".ptdatetimeclose")
+		let confirmbutton=domgetid("ptdatetimeConfirm")
+		if(event.shiftKey&&document.activeElement==closebutton){
+			event.preventDefault()
+			confirmbutton.focus()
+		}else if(!event.shiftKey&&document.activeElement==confirmbutton){
+			event.preventDefault()
+			closebutton.focus()
+		}
+	}
+}
+
+document.addEventListener("click",function(event){
+	if(ptisdatetimefield(event.target)&&window.matchMedia("(max-width: 767px)").matches){
+		event.preventDefault()
+		ptopenmobiledatetimepicker(event.target)
+	}
+},true)

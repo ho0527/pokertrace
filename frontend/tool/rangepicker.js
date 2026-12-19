@@ -37,7 +37,7 @@ function rangepickerupdate(){
 	}
 	domgetid("rangepickeroutput").value=selectedlist.join(",")
 	let title=String(domgetid("rangepickertitle").value||"").trim()
-	innertext("#rangepickertitledisplay",title||"未命名範圍",false)
+	innertext("#rangepickertitledisplay",title||i18ntext("rangepickerpage.unnamed"),false)
 	rangepickersave()
 }
 
@@ -124,12 +124,12 @@ onclick("#rangepickercopy",function(){
 	let output=domgetid("rangepickeroutput").value
 	if(navigator.clipboard&&navigator.clipboard.writeText){
 		navigator.clipboard.writeText(output).then(function(){
-			pttoast("已複製範圍","success")
+			pttoast(i18ntext("rangepickerpage.copied"),"success")
 		})
 	}else{
 		domgetid("rangepickeroutput").select()
 		document.execCommand("copy")
-		pttoast("已複製範圍","success")
+		pttoast(i18ntext("rangepickerpage.copied"),"success")
 	}
 })
 
@@ -159,7 +159,7 @@ onchange("#rangepickerfile",function(element){
 					rangepickerload()
 				}
 			}catch(error){
-				pttoast("配置格式無效","error")
+				pttoast(i18ntext("rangepickerpage.invalid"),"error")
 			}
 		})
 		reader.readAsText(element.files[0])
@@ -167,7 +167,7 @@ onchange("#rangepickerfile",function(element){
 })
 
 onclick("#rangepickerclear",function(){
-	ptconfirm("確定清除所有標記與標題？",function(ok){
+	ptconfirm(i18ntext("rangepickerpage.clearconfirm"),function(ok){
 		if(ok){
 			weblsset(RANGEPICKERSTATEKEY,"{}")
 			domgetid("rangepickertitle").value=""

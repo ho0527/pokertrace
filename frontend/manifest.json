@@ -1,6 +1,7 @@
 {
 	"name": "PokerTrace",
 	"short_name": "PokerTrace",
+	"id": "./",
 	"display": "fullscreen",
 	"start_url": "./?pt=app",
 	"scope": "./",

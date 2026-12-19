@@ -2,6 +2,8 @@
 
 ## 用途
 
+主辦牌局（`owned=true`）的 `private` 可獨立於 `linkuser` 儲存，新增、完整編輯與設定編輯一致。關閉使用者連結仍會關閉報名，但不清除私人狀態；個人成績紀錄（`owned=false`）仍清除主辦設定。私人場次的既有讀取授權規則維持不變。
+
 Django REST API、Channels WebSocket、資料庫 helper 與專案設定。
 
 `gethand/{handid}` 在統一手牌紀錄場次回傳登入者自己的 `myseatno`、`myhandcard` 與 `myhandnote`。查詢私人底牌以登入者 ID 限定；未入座的人員／管理員及非統一紀錄場次不取得私人內容，已軟刪的底牌也不會回傳。
@@ -20,7 +22,7 @@ Django REST API、Channels WebSocket、資料庫 helper 與專案設定。
 - `localenv.cmd.example`：可提交的本機環境範例
 - `localtoken.md`：本機測試用 token（機密、用完即刪，已被 `.gitignore` 忽略）
 - `manage.py`
-- `nssmrestart.cmd`：重啟 NSSM `PokerTrace` 服務的快捷腳本
+- `nssmrestart.cmd`：測試機專用，使用 `C:\nssm-2.24\win64\nssm.exe` 重啟 `PokerTraceTest`；需系統管理員權限
 - `pokertrace-firebase-adminsdk-fbsvc-bdb33658a6.json`
 - `requirements.txt`
 - `runserver.cmd`：正式啟動入口，會先跑 `dbinitialize.py` 再啟動 Uvicorn 多 worker
@@ -34,6 +36,12 @@ Django REST API、Channels WebSocket、資料庫 helper 與專案設定。
 - `function/`
 - `pokertrace/`
 - `upload/`
+
+## 翻前策略試算 worker
+
+`api/preflopsolver.py` 透過單一背景 worker 處理翻前至河牌試算，工作狀態與續跑檢查點存放於 `backend/log/preflopsolve/`。API 啟動和空佇列輪詢只載入輕量資源設定；只有取得跨行程鎖並領取工作後，該行程才載入牌局與 solver 核心，避免各個 Uvicorn worker 各自常駐求解模組。新工作把節點狀態放在 SQLite 暫存資料庫，最多保留 50,000 個近期資訊集於 RAM；每 200 次迭代將節點與迭代 metadata 一起提交，讓中斷後能從同一資料庫續跑，避免每次 checkpoint 重寫整棵策略樹。JSONL gzip 格式仍供匯出與相容載入，舊版 `.json.gz` 檢查點也可載入續跑。因資源上限停止且已有提交檢查點的工作，可由同一來源 IP 使用 `resumepreflopsolve/<jobid>` 續跑，最多重排三次；重排仍受單一 worker、每 IP 活躍數及全域佇列上限限制。尚未產生第一個檢查點時不提供續跑按鈕。worker 領取工作前會檢查程序 RSS（512 MiB 上限）、程序私有記憶體（768 MiB 上限）、可用實體 RAM（至少保留 12 GiB）、系統可用提交量（至少保留 16 GiB；Windows 由 `GlobalMemoryStatusEx` 取得）及磁碟空間；未達門檻時工作留在佇列，頁面顯示等待系統資源，恢復後自動開始。重型工作仍需要 psutil；求解期間每 2,000 個 traversal node、平均策略評估每 32 筆樣本重新檢查 RSS、私有記憶體、系統可用 RAM 與提交量；單一求解執行緒以約 10% CPU 作軟性節流目標，另有限制磁碟、資料庫大小及資訊集數。無法讀取程序私有記憶體時會拒絕領取或停止工作。達到執行期上限時工作會標記為未完成，不會產生可供頁面使用的範圍。
+
+`gtopreflopexport.py` 是離線單筆結果轉換器：將 API 結果轉為情境化 schema v2，先重驗品質 gate、偏離收益證書、EV 信賴區間及各位置的手牌／情境頻率，再以原子寫入建立新結果檔。`gtoprefloppilotexport.py` 將 pilot 報告輸出為 manifest 使用的逐種子檔，但每個 seed 必須先附完整最佳回應證書及 EV 評估；現有 pilot 執行器尚未產生最佳回應證書，因此目前會拒絕轉檔。`gtopreflopmanifest.py` 只在三個 pilot 的逐種子原始檔與 1,714 個完整結果檔都存在且通過稽核時，才原子建立批次 manifest；它不會執行 solver 或自行產生範圍。整體 gate 尚未通過，沒有可發布 manifest。
 
 ## 啟動方式
 
@@ -58,6 +66,8 @@ runserver.cmd
 - `DJANGO_ALLOWED_HOSTS=127.0.0.1,localhost,pokertrace.net,pokertrace.chrisho.ggff.net`
 - `STRUCTURE_AI_PROVIDER=gemini`
 - `STRUCTURE_AI_MODEL=gemini-2.5-flash`
+
+工作區的測試機 `runserver.cmd` 另以 `WORKERS=2` 為預設，避免測試服務空閒時仍常駐六個 Python worker；正式機設定獨立管理，不要用此測試值覆蓋。
 
 ### 2. 本機環境設定檔
 
@@ -210,6 +220,11 @@ python defulttoken.py
 - `localenv.cmd.example` 是給之後維護者複製成 `localenv.cmd` 的起點；真實機密請只放在 `localenv.cmd`。
 - `install-service.cmd` 需用系統管理員身分執行，並在執行前確認 `NSSM`、`BACKEND`、`PYDIR`、`USERSITE` 四個路徑符合部署機器。
 - 若本目錄用途或重要檔案改變，請同步更新本 README 與 `AGENTS.md`。
+- 翻前多街 worker 支援原來源 IP 在試算頁停止 queued／running 工作；running 工作會在至多 32 次迭代或評估樣本內收到取消，並保留已提交的檢查點狀態，不會產生可查閱範圍或結果快取。
+
+## 報名備註
+
+`PUT editsessionplayernote/{sessionplayerid}` 接受必填字串 `note`，空字串或純空白可清除。沿用共用 token 驗證與場次擁有者／管理員／聘用人員權限，只更新 `sessionplayer.note` 與修改時間，不改金額、座位或報名狀態。
 
 ## 帳號私人註記（2026-11-16）
 
@@ -217,7 +232,9 @@ python defulttoken.py
 - `PUT editusernote/{targetuserid}`：必填 `color`（空或完整HEX）與 `note`（最多1,000 Unicode code point）；兩者均空即清除。註記者由token決定，不接收外來userid，管理員也不能代讀寫。
 - `usernote` 以作者／對象唯一鍵跨場次保存，保存時鎖定兩個有效帳號；管理員軟刪清理與硬刪cascade避免留下筆記。
 - 回應no-store，筆記值不放進場次／計時器／共用WebSocket；日誌僅保留不含筆記內容的診斷。SQL helper 的 `errorredacted` 預設False維持既有呼叫相容性，私人筆記查詢／交易傳True。
-- API文件：`../frontend/tool/apidoc.js`；2026-11-16 已同步正式機，僅套用 usernote 新增表結構，保留正式庫設定。
+- schema正本在 `dbinitialize.py` 的usernote區段；`tool/migrateusernote.py` 預設唯讀，`--apply` 只新增此表，不執行其他遷移；只允許測試庫。跑之前先載入localenv、明確備份與premigratecheck。
+- `tool/testusernote.py` 使用可清理的測試帳號跑真實DB/API隔離與邊界；`--keep` 保留隔離UI測試場次，`--cleanup` 清除。不要把測試token檔加入版控。
+- API文件：`../frontend/tool/apidoc.js`；使用者後續授權後，2026-11-16已同步正式機，保留正式機專用設定。部署紀錄見`../ai/artifacts/現場體驗客製化/verification/ACCOUNTNOTE-production.md`。
 
 2026-11-17：新增`GET getmyusernotelist?page=1&limit=20&keyword=`，作者固定取token本人；只列有效對象，支援名稱／玩家ID／本人筆記搜尋，頁碼1至1000000、每頁1至100、搜尋最多200字元，拒絕未知參數。回傳data.notelist／total／page／limit，筆記值的SQL診斷去識別，所有回應no-store。管理員與被註記者不能代讀，編輯／清除沿用editusernote。API文件與真實隔離／搜尋／分頁測試已同步；本次產品用語改為玩家／發牌員／籌碼，DB欄位與協定不改，邀請信亦依使用者新要求同步用語。
 

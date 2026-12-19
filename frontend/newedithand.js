@@ -1,8 +1,10 @@
 let tableid=getget("tableid")
+let sessionid=getget("sessionid")
 let handid=getget("handid")||""
 let presetseat=int(getget("seatno")||0)
 // 快速手牌紀錄：由專屬頁 quickhand.html（設定 window.QUICKMODE）或 ?quick=1 觸發。
 let quickmode=getget("quick")=="1"||(typeof window!="undefined"&&window.QUICKMODE===true)
+let quickgame=getget("quickgame")||""
 let quickstackunit="bb"
 let confirmkey=""
 let leaveguard=bindleaveguard()
@@ -4460,7 +4462,7 @@ function saveHand(nexted){
             if(result["success"]){
                 leaveguard.clear()
                 pttoast(newedithandtext("toastupdated","已更新"),"success")
-                href("table.html?id="+tableid+"#2")
+                href(pttableresourceurl(tableid,sessionid))
             }else{
                 setsubmitlock(false)
                 settext("savestatus",newedithandtext("updatefailed","更新失敗"))
@@ -4481,9 +4483,9 @@ function saveHand(nexted){
                 preparequicknext()
                 setsubmitlock(false)
             }else if(nexted){
-                href("newedithand.html?tableid="+tableid)
+                href("newedithand.html?tableid="+tableid+"&sessionid="+(sessionid||""))
             }else{
-                href("table.html?id="+tableid+"#2")
+                href(pttableresourceurl(tableid,sessionid))
             }
         }else{
             setsubmitlock(false)
@@ -4709,7 +4711,7 @@ function runSolveWinner(){
 }
 
 function bindEvents(){
-    dom("back").href="table.html?id="+tableid+"#2"
+    dom("back").href=pttableresourceurl(tableid,sessionid)
     dom("back").addEventListener("click",function(event){
         if(event&&event.button!=0){
             return
@@ -4719,13 +4721,13 @@ function bindEvents(){
         }
         event.preventDefault()
         if(!leaveguard.confirmleave()){return}
-        href("table.html?id="+tableid+"#2")
+        href(pttableresourceurl(tableid,sessionid))
     })
     dom("cleardata").addEventListener("click",function(){
         ptconfirm(newedithandtext("confirmcleartemp","確定清空暫存？"),function(okayed){
             if(okayed){
                 clearcache()
-                href("newedithand.html?tableid="+tableid)
+                href("newedithand.html?tableid="+tableid+"&sessionid="+(sessionid||""))
             }
         })
     })
@@ -5018,7 +5020,7 @@ function bindEvents(){
                 if(ok){
                     clearcache()
                     pttoast(newedithandtext("toasttempcleared","已清空暫存"),"success")
-                    href("newedithand.html?tableid="+tableid)
+                    href("newedithand.html?tableid="+tableid+"&sessionid="+(sessionid||""))
                 }
             })
         })
@@ -5027,6 +5029,7 @@ function bindEvents(){
 
 function applyRow(row){
     state.row=row
+    sessionid=row["sessionid"]||sessionid
     state.maxseat=num(row["maxseat"]||9)
     state.blindstructures=row["blindstructures"]||[]
     if(row["chips"]&&row["chips"].length){
@@ -5104,6 +5107,9 @@ function loadGameTypes(callback){
     api("GET","gettypelist",null,function(result){
         if(result["success"]){
             state.gametypes=(result["data"]&&result["data"]["game"])?result["data"]["game"]:[]
+            if(quickmode&&!handid&&quickgame&&handgameenabled(quickgame.toUpperCase())){
+                state.handgametype=quickgame.toUpperCase()
+            }
             state.handgametype=state.handgametype||defaultGameType()
         }
         callback()
@@ -5111,6 +5117,13 @@ function loadGameTypes(callback){
 }
 
 function init(){
+    if(!weblsget(WEBLSNAME+"signin")){
+        return
+    }
+    if(!ptresourceid(tableid)){
+        pttablefeatureback("ERROR_table_not_found",null,sessionid)
+        return
+    }
     if(quickmode){
         document.body.classList.add("newhand-quick")
     }
@@ -5125,36 +5138,52 @@ function init(){
     }
     api("GET","gettable/"+tableid,null,function(result){
         if(!result["success"]){
-            pttoast(result["data"]||"讀取牌桌失敗","error")
+            if(!pttablefeatureback(result["data"],null,sessionid)){
+                pttoast(result["data"]||"讀取牌桌失敗","error")
+            }
             return
         }
         applyRow(result["data"])
+        dom("back").href=pttableresourceurl(tableid,sessionid)
         api("GET","gethandcontext/"+tableid,null,function(contextresult){
-            if(contextresult["success"]){
-                applyContext(contextresult["data"])
+            if(!contextresult["success"]){
+                if(!pttablefeatureback(contextresult["data"],tableid,sessionid)){
+                    pttoast(contextresult["data"]||"讀取牌桌失敗","error")
+                }
+                return
             }
+            applyContext(contextresult["data"])
             loadtimebank(function(){
                 loadGameTypes(function(){
-                if(handid){
-                    api("GET","gethand/"+handid,null,function(handresult){
-                        if(handresult["success"]){
-                            applyHandEdit(handresult["data"])
+                    if(handid){
+                        const TARGET=pttableresourceurl(tableid,sessionid)
+                        if(!ptresourceid(handid)){
+                            ptresourceback("ERROR_hand_not_found",TARGET)
+                            return
                         }
+                        api("GET","gethand/"+handid,null,function(handresult){
+                            if(handresult["success"]&&handresult["data"]["tableid"]==tableid){
+                                applyHandEdit(handresult["data"])
+                                dom("emptybutton").checked=state.emptybuttoned
+                                dom("deadsmallblind").checked=state.deadsmallblinded
+                                renderAll()
+                                setloading(false)
+                            }else if(handresult["success"]){
+                                ptresourceback("ERROR_hand_not_found",TARGET)
+                            }else if(!pttablefeatureback(handresult["data"],tableid,sessionid)){
+                                pttoast(handresult["data"]||newedithandtext("loadfailed","載入失敗"),"error")
+                            }
+                        })
+                    }else{
                         dom("emptybutton").checked=state.emptybuttoned
                         dom("deadsmallblind").checked=state.deadsmallblinded
-                        renderAll()
+                        if(!cacheget("bittingdata")){
+                            rebuildDefaultBets()
+                        }else{
+                            renderAll()
+                        }
                         setloading(false)
-                    })
-                    return
-                }
-                dom("emptybutton").checked=state.emptybuttoned
-                dom("deadsmallblind").checked=state.deadsmallblinded
-                if(!cacheget("bittingdata")){
-                    rebuildDefaultBets()
-                }else{
-                    renderAll()
-                }
-                setloading(false)
+                    }
                 })
             })
         })

@@ -110,7 +110,6 @@ body[data-backfallback^="tool"] #pttoolactionbar {
     }
 }
 
-
 #tbtimer.tbexpired {
 	animation: tbflash .6s ease-in-out infinite;
 	border-color: var(--color-danger);
@@ -874,6 +873,8 @@ body[data-backfallback^="tool"] #pttoolactionbar {
 	grid-template-columns: repeat(13, minmax(40px, 1fr));
 	margin: 0 auto;
 	min-width: 568px;
+	-webkit-user-select: none;
+	user-select: none;
 }
 
 .rangepicker-cell {
@@ -1517,6 +1518,7 @@ body[data-backfallback^="tool"] #pttoolactionbar {
 	font-family: var(--font-mono);
 	font-size: 12px;
 	margin-left: auto;
+	text-align: right;
 }
 
 .gtodetailhint {
@@ -2065,4 +2067,1303 @@ body[data-backfallback^="tool"] #pttoolactionbar {
 	color: #a1a1aa;
 	font-size: 13px;
 	line-height: 1.55;
+}
+
+/* 翻前策略審閱提示：明確標成待人工判讀，不混同資料錯誤 */
+.gtopreaudit {
+	background: linear-gradient(135deg, rgba(69, 39, 8, .42), rgba(24, 24, 27, .88));
+	border: 1px solid rgba(245, 158, 11, .38);
+	border-radius: var(--radiuspanel);
+	margin-top: 18px;
+	padding: 18px 20px;
+}
+
+.gtopreauditheader {
+	align-items: flex-start;
+	display: flex;
+	gap: 16px;
+	justify-content: space-between;
+}
+
+.gtopreaudittitle {
+	color: #fde68a;
+	font-size: 16px;
+	font-weight: 900;
+}
+
+.gtopreauditnote {
+	color: #d4d4d8;
+	font-size: 13px;
+	line-height: 1.6;
+	margin: 6px 0 0;
+}
+
+.gtopreauditcount {
+	background: rgba(245, 158, 11, .14);
+	border: 1px solid rgba(245, 158, 11, .35);
+	border-radius: var(--radiuspill);
+	color: #fcd34d;
+	flex: 0 0 auto;
+	font-size: 12px;
+	font-weight: 900;
+	padding: 5px 10px;
+}
+
+.gtopreauditrelated {
+	border-top: 1px solid rgba(161, 98, 7, .35);
+	color: #fcd34d;
+	font-size: 12px;
+	line-height: 1.6;
+	margin: 14px 0 0;
+	padding-top: 10px;
+}
+
+.gtopreauditdetails {
+	border-top: 1px solid rgba(161, 98, 7, .35);
+	margin-top: 12px;
+	padding-top: 10px;
+}
+
+.gtopreauditdetails summary,
+.gtotreeaccordion summary {
+	color: #e4e4e7;
+	cursor: pointer;
+	font-size: 13px;
+	font-weight: 800;
+}
+
+.gtopreauditlist {
+	display: grid;
+	gap: 10px;
+	list-style: none;
+	margin: 12px 0 0;
+	padding: 0;
+}
+
+.gtopreauditlist li {
+	align-items: start;
+	color: #a1a1aa;
+	display: grid;
+	font-size: 12px;
+	gap: 10px;
+	grid-template-columns: 52px minmax(0, 1fr);
+	line-height: 1.6;
+}
+
+.gtopreauditcode {
+	color: #fcd34d;
+	font-weight: 900;
+}
+
+.gtotreeaccordion {
+	background: rgba(24, 24, 27, .72);
+	border: 1px solid #3f3f46;
+	border-radius: var(--radiuspanel);
+	display: none;
+	margin-top: 24px;
+	padding: 16px 20px;
+}
+
+.gtotreepanel {
+	display: none;
+}
+
+.gtotreeaccordion #gtotreepanel {
+	margin-top: 12px;
+}
+
+@media (max-width: 520px) {
+	.gtopreaudit {
+		padding: 16px;
+	}
+
+	.gtopreauditheader {
+		gap: 8px;
+	}
+
+	.gtopreauditlist li {
+		gap: 6px;
+		grid-template-columns: 46px minmax(0, 1fr);
+	}
+
+	.gtotreeaccordion {
+		padding: 14px 16px;
+	}
+}
+
+/* ===================================================================
+   TASK-124 建議範圍參考頁重做（mockup 變體 D）
+   站台外殼包住單一工作台：分頁 → 情境 → 行動線 → 矩陣＋檢視器。
+   原本八張同權重卡片改成一個外框內以 1px 分隔線分區。
+=================================================================== */
+.rangeshell {
+	overflow: hidden;
+	border: 1px solid #27272a;
+	border-radius: 24px;
+	background: #111113;
+	box-shadow: 0 24px 60px rgba(0, 0, 0, 0.22);
+}
+
+.rangeshelltop {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 0 20px;
+	border-bottom: 1px solid #27272a;
+	background: #0c0c0e;
+}
+
+.rangetablist {
+	display: flex;
+	overflow-x: auto;
+}
+
+.rangetab {
+	padding: 16px 16px 14px;
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+	box-shadow: none;
+	color: #71717a;
+	font-size: 14px;
+	font-weight: 800;
+	white-space: nowrap;
+	cursor: pointer;
+	transition: color .15s;
+}
+
+.rangetab:hover {
+	color: #d4d4d8;
+}
+
+/* 全站 focus-visible 是 outline 2px＋往外推 2px，被外框 overflow 裁掉後只剩左右兩條直線，
+   分頁改用底色提示焦點 */
+body[data-backfallback] .rangetablist .rangetab:focus-visible {
+	outline: none;
+	background: rgba(255, 255, 255, 0.06);
+}
+
+.rangetab.rangetabactive {
+	color: #f4f4f5;
+	box-shadow: inset 0 -2px 0 #34d399;
+}
+
+.rangeguide {
+	position: relative;
+	font-size: 13px;
+}
+
+.rangeguide summary {
+	padding: 6px 12px;
+	border: 1px solid #27272a;
+	border-radius: 999px;
+	color: #a1a1aa;
+	font-weight: 700;
+	cursor: pointer;
+	list-style: none;
+}
+
+.rangeguide summary::-webkit-details-marker {
+	display: none;
+}
+
+.rangeguide[open] summary {
+	border-color: #34d399;
+	color: #6ee7b7;
+}
+
+.rangeguidebody {
+	position: absolute;
+	top: calc(100% + 8px);
+	right: 0;
+	z-index: 30;
+	width: min(560px, 86vw);
+	max-height: 60vh;
+	overflow-y: auto;
+	padding: 16px 18px;
+	border: 1px solid #3f3f46;
+	border-radius: 14px;
+	background: #18181b;
+	box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5);
+	color: #d4d4d8;
+	line-height: 1.7;
+}
+
+/* 情境列：沿用既有 scenariobar chip，只改外圍 */
+.rangecontext {
+	padding: 14px 20px;
+	border-bottom: 1px solid #27272a;
+}
+
+/* 行動線：原對戰樹 */
+.rangeactionbar {
+	padding: 14px 20px 16px;
+	border-bottom: 1px solid #27272a;
+	background: #0c0c0e;
+}
+
+.rangeactionhead {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	margin-bottom: 10px;
+}
+
+.rangeactiontitle {
+	color: #71717a;
+	font-size: 11px;
+	font-weight: 800;
+	letter-spacing: 0.14em;
+	text-transform: uppercase;
+}
+
+.rangeactioncontrol {
+	display: flex;
+	gap: 6px;
+}
+
+.rangeactioncontrol .gtotreectl {
+	min-height: 30px;
+	padding: 0 10px;
+	font-size: 12px;
+}
+
+.rangeactionstrip {
+	display: flex;
+	gap: 6px;
+	overflow-x: auto;
+	padding-bottom: 2px;
+}
+
+.rangeactionstrip .gtoseat {
+	flex: 1 0 auto;
+	min-width: 76px;
+}
+
+.rangeactionstatus {
+	margin-top: 12px;
+	color: #6ee7b7;
+	font-size: 14px;
+	font-weight: 800;
+}
+
+.rangeactionchoice {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-top: 10px;
+}
+
+.rangeactiontile {
+	display: inline-grid;
+	grid-template-columns: 10px auto auto;
+	align-items: center;
+	column-gap: 8px;
+	min-height: 32px;
+	padding: 4px 12px 4px 10px;
+	border: 1px solid #3f3f46;
+	border-radius: 10px;
+	background: #18181b;
+	cursor: pointer;
+	transition: border-color .15s, background .15s;
+}
+
+.rangeactiontile:hover,
+.rangeactiontile:focus-visible {
+	border-color: #a1a1aa;
+	background: #27272a;
+	outline: none;
+}
+
+.rangeactionswatch {
+	width: 10px;
+	height: 18px;
+	border-radius: 3px;
+}
+
+.rangeactionname {
+	color: #f4f4f5;
+	font-size: 14px;
+	font-weight: 800;
+}
+
+.rangeactionpercent {
+	color: #f4f4f5;
+	font-family: ui-monospace, "SF Mono", Consolas, monospace;
+	font-size: 14px;
+	font-weight: 800;
+	text-align: right;
+}
+
+.rangeactioncombo {
+	grid-column: 2 / span 2;
+	color: #71717a;
+	font-family: ui-monospace, "SF Mono", Consolas, monospace;
+	font-size: 11px;
+}
+
+.rangeactionline {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin-top: 10px;
+}
+
+.rangeactionhint {
+	margin-top: 8px;
+	color: #71717a;
+	font-size: 12px;
+}
+
+.rangeperseat {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-top: 12px;
+	color: #a1a1aa;
+	font-size: 13px;
+	font-weight: 700;
+	cursor: pointer;
+}
+
+.rangeperseatrow {
+	display: none;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-top: 8px;
+}
+
+.rangesummary {
+	padding: 12px 20px;
+	border-bottom: 1px solid #27272a;
+	color: #d4d4d8;
+	font-size: 14px;
+}
+
+/* 主體：矩陣＋常駐檢視器 */
+.rangebody {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 300px;
+}
+
+.rangemain {
+	min-width: 0;
+	padding: 20px;
+}
+
+.rangemainhead {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 8px;
+	margin-bottom: 12px;
+}
+
+.rangemaintitle {
+	color: #f4f4f5;
+	font-size: 18px;
+	font-weight: 800;
+}
+
+.rangemainstat {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	color: #a1a1aa;
+	font-size: 13px;
+}
+
+.rangemainpercent {
+	color: #34d399;
+	font-family: ui-monospace, "SF Mono", Consolas, monospace;
+	font-size: 18px;
+	font-weight: 800;
+}
+
+.rangemaincombo {
+	color: #71717a;
+	font-family: ui-monospace, "SF Mono", Consolas, monospace;
+	font-size: 12px;
+}
+
+.rangegrid {
+	display: grid;
+	grid-template-columns: repeat(13, minmax(0, 1fr));
+	gap: 2px;
+}
+
+.rangegrid .gtocell {
+	aspect-ratio: 1;
+	align-items: flex-start;
+	justify-content: flex-start;
+	padding: 3px 4px;
+	border-radius: 3px;
+	background: #1f1f23;
+	font-family: ui-monospace, "SF Mono", Consolas, monospace;
+}
+
+.rangegrid .gtocell:hover {
+	box-shadow: 0 0 0 2px #f4f4f5;
+	z-index: 2;
+}
+
+.rangegrid .gtocellselected {
+	box-shadow: 0 0 0 2px #34d399;
+	transform: none;
+	z-index: 2;
+}
+
+.gtogridempty {
+	display: none;
+}
+
+.rangenote {
+	margin-top: 10px;
+	color: #71717a;
+	font-size: 12px;
+}
+
+.rangeinspector {
+	padding: 20px;
+	border-left: 1px solid #27272a;
+	background: #0c0c0e;
+}
+
+.rangeinspectortitle {
+	margin-bottom: 10px;
+	color: #71717a;
+	font-size: 11px;
+	font-weight: 800;
+	letter-spacing: 0.14em;
+	text-transform: uppercase;
+}
+
+.rangeinspectordetail {
+	min-height: 150px;
+	margin-bottom: 20px;
+	padding-bottom: 20px;
+	border-bottom: 1px solid #27272a;
+}
+
+.rangeinspectordetail .gtodetailhand {
+	font-family: ui-monospace, "SF Mono", Consolas, monospace;
+	font-size: 36px;
+	font-weight: 800;
+}
+
+.rangeinspectorlegend {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin-bottom: 20px;
+}
+
+.rangemeta {
+	margin-top: 8px;
+	color: #71717a;
+	font-size: 12px;
+	line-height: 1.6;
+}
+
+.rangemetavalue {
+	color: #a1a1aa;
+	font-family: ui-monospace, "SF Mono", Consolas, monospace;
+}
+
+/* 自訂試算／翻後求解分頁 */
+.rangepane {
+	display: none;
+	padding: 20px;
+}
+
+.rangepane .preflopsolvercard {
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	box-shadow: none;
+}
+
+.rangepanelead {
+	display: block;
+	margin-bottom: 8px;
+	color: #a1a1aa;
+	font-size: 14px;
+}
+
+.rangepanesection {
+	margin-top: 16px;
+	padding: 18px;
+	border: 1px solid #27272a;
+	border-radius: 16px;
+	background: #0c0c0e;
+}
+
+.rangepanesectiontitle {
+	margin-bottom: 12px;
+	color: #e4e4e7;
+	font-size: 14px;
+	font-weight: 800;
+}
+
+.rangefsresult {
+	display: none;
+}
+
+.rangeevbar {
+	width: 50%;
+}
+
+.rangeshell .gtopreaudit {
+	margin: 0;
+	border: 0;
+	border-top: 1px solid #27272a;
+	border-radius: 0;
+}
+
+@media (max-width: 860px) {
+	.rangebody {
+		grid-template-columns: 1fr;
+	}
+
+	.rangeinspector {
+		border-top: 1px solid #27272a;
+		border-left: 0;
+	}
+
+	.rangeinspectordetail {
+		min-height: 0;
+	}
+}
+
+@media (max-width: 520px) {
+	.rangeshelltop,
+	.rangecontext,
+	.rangeactionbar,
+	.rangesummary,
+	.rangemain,
+	.rangeinspector,
+	.rangepane {
+		padding-right: 14px;
+		padding-left: 14px;
+	}
+
+	.rangetab {
+		padding: 14px 10px 12px;
+		font-size: 13px;
+	}
+
+	.rangegrid .gtocell {
+		padding: 2px;
+		font-size: 9px;
+	}
+}
+
+/* TASK-124 第二輪：檢視器照 mockup（大手牌名、組合數、每個動作一條頻率條） */
+.rangeinspecthand {
+	color: #f4f4f5;
+	font-family: ui-monospace, "SF Mono", Consolas, monospace;
+	font-size: 40px;
+	font-weight: 800;
+	line-height: 1.1;
+}
+
+.rangeinspectcombo {
+	margin-top: 4px;
+	color: #71717a;
+	font-family: ui-monospace, "SF Mono", Consolas, monospace;
+	font-size: 12px;
+}
+
+.rangeinspector .gtofreqwrap {
+	margin-top: 14px;
+}
+
+.rangeinspector .gtofreqrow {
+	display: grid;
+	grid-template-columns: 72px minmax(0, 1fr) 48px;
+	align-items: center;
+	gap: 10px;
+	margin-top: 10px;
+}
+
+.rangeinspector .gtofreqlabel {
+	color: #d4d4d8;
+	font-size: 13px;
+	font-weight: 700;
+}
+
+.rangeinspector .gtofreqbar {
+	display: block;
+	height: 6px;
+	overflow: hidden;
+	border-radius: 3px;
+	background: #1c1c1f;
+}
+
+.rangeinspector .gtofreqbar span {
+	display: block;
+	height: 100%;
+}
+
+.rangeinspector .gtofreqpct {
+	color: #f4f4f5;
+	font-family: ui-monospace, "SF Mono", Consolas, monospace;
+	font-size: 13px;
+	text-align: right;
+}
+
+/* TASK-124 第三輪：全站按鈕有 `border-radius: var(--radiuscontrol) !important`，
+   分頁底線會跟著圓角彎成弧形，這裡必須同樣用 !important 才壓得過 */
+body .rangetablist .rangetab {
+	min-height: 0;
+	border-radius: 0 !important;
+}
+
+.rangetablist {
+	align-items: center;
+}
+
+body[data-backfallback] .rangecontext .rangesettingbutton {
+	order: 1;
+	min-height: 24px;
+	height: 24px;
+	padding: 0 6px;
+	border: 1px solid #3f3f46;
+	border-radius: 999px !important;
+	background: #18181b;
+	color: #d4d4d8;
+	font-size: 12px;
+	font-weight: 700;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+body[data-backfallback] .rangecontext .rangesettingbutton:hover,
+body[data-backfallback] .rangecontext .rangesettingbutton:focus-visible {
+	border-color: #34d399;
+	color: #6ee7b7;
+}
+
+/* 同分頁：全站 focus 外框會被外框裁一半，改用 hover 同款的綠邊表示焦點 */
+body[data-backfallback] .rangecontext .rangesettingbutton:focus-visible {
+	outline: none;
+}
+
+/* 情境設定燈箱（全站 [role="dialog"] 有 max-height: calc(100vh - 32px)，遮罩會短一截，要解掉） */
+.rangemodal {
+	position: fixed;
+	inset: 0;
+	z-index: 100;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 16px;
+	background: rgba(0, 0, 0, 0.65);
+	backdrop-filter: blur(2px);
+}
+
+body .rangemodal {
+	max-height: none;
+	overflow: hidden;
+}
+
+.rangemodal[hidden] {
+	display: none;
+}
+
+body.rangemodalopened {
+	overflow: hidden;
+}
+
+.rangemodalpanel {
+	width: min(560px, 100%);
+	max-height: calc(100vh - 32px);
+	overflow-y: auto;
+	padding: 20px;
+	border: 1px solid #27272a;
+	border-radius: 18px;
+	background: #111113;
+	box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
+}
+
+.rangemodalhead {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	margin-bottom: 16px;
+}
+
+.rangemodaltitle {
+	color: #f4f4f5;
+	font-size: 18px;
+	font-weight: 800;
+}
+
+body .rangemodalhead .rangemodalclose {
+	min-height: 36px;
+	padding: 0 16px;
+	border: 0;
+	background: #34d399;
+	color: #04140e;
+	font-size: 14px;
+	font-weight: 800;
+	cursor: pointer;
+}
+
+.rangemodal .gtocontrolgrid.gtocontrolopen {
+	grid-template-columns: 1fr;
+	gap: 16px;
+	margin-top: 0;
+	padding-top: 0;
+	border-top: 0;
+}
+
+.rangemodal .gtocontrollabel {
+	color: #71717a;
+	font-size: 11px;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+}
+
+/* 分段切換：一整條底，選中的那段浮起來 */
+.rangemodal .gtooptrow {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 2px;
+	padding: 3px;
+	border-radius: 10px;
+	background: #1c1c1f;
+}
+
+body .rangemodal .gtooptrow .gtoopt {
+	flex: 1 1 auto;
+	min-height: 34px;
+	padding: 0 12px;
+	border: 0;
+	border-radius: 8px !important;
+	background: transparent;
+	color: #a1a1aa;
+	font-size: 13px;
+	font-weight: 700;
+}
+
+body .rangemodal .gtooptrow .gtoopt:hover {
+	color: #f4f4f5;
+}
+
+body .rangemodal .gtooptrow .gtoopt.gtooptactive {
+	background: #3f3f46;
+	color: #f4f4f5;
+	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+
+.rangemodal .gtooptrow input[type="number"] {
+	min-height: 34px;
+	border: 0;
+	background: transparent;
+	color: #f4f4f5;
+	text-align: center;
+}
+
+/* TASK-124 第四輪 */
+/* 情境列改純文字摘要：設定由燈箱負責，這裡只需要一行讀得到的資訊 */
+.rangecontext {
+	padding-top: 10px;
+	padding-bottom: 10px;
+}
+
+/* 設定鈕接在情境摘要最後一項（類型）右邊、資料等級標籤左邊：摘要列攤平成 .rangecontext 的子項，用 order 排 */
+.rangecontext {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 18px;
+}
+
+.rangecontext .gtoscenariobar {
+	display: contents;
+}
+
+.rangecontext .gtodatagrade {
+	order: 2;
+}
+
+.rangecontextitem {
+	color: #f4f4f5;
+	font-size: 13px;
+	font-weight: 700;
+}
+
+.rangecontextkey {
+	margin-right: 6px;
+	color: #71717a;
+	font-weight: 600;
+}
+
+/* 上一步／重設：壓掉工具頁按鈕的 min-height 48px */
+body[data-backfallback] .rangeactioncontrol .gtotreectl {
+	min-height: 28px;
+	padding: 0 10px;
+	font-size: 12px;
+}
+
+/* 燈箱：人數與有效籌碼同一排，其餘整排 */
+.rangemodal .gtocontrolgrid.gtocontrolopen {
+	grid-template-columns: 1fr 1fr;
+}
+
+.rangemodal .gtocontrolrow {
+	grid-column: 1 / -1;
+}
+
+.rangemodal #gtorowtabletype,
+.rangemodal #gtorowstack {
+	grid-column: auto;
+}
+
+/* 數字框（人數、籌碼檔位多時）：跟分段切換同一條底，− / + 是條內的小鈕 */
+.rangemodal #gtotabletype > div,
+.rangemodal #gtostack > div {
+	width: 100%;
+	gap: 0;
+}
+
+body .rangemodal #gtotabletype input[type="button"],
+body .rangemodal #gtostack input[type="button"] {
+	width: 34px;
+	height: 34px;
+	min-height: 34px;
+	border: 0;
+	border-radius: 8px !important;
+	background: transparent;
+	color: #a1a1aa;
+}
+
+body .rangemodal #gtotabletype input[type="button"]:hover,
+body .rangemodal #gtostack input[type="button"]:hover {
+	background: #3f3f46;
+	color: #f4f4f5;
+}
+
+body .rangemodal #gtotabletype input[type="number"],
+body .rangemodal #gtostack input[type="number"] {
+	flex: 1 1 auto;
+	width: 40px;
+	min-height: 34px;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: #f4f4f5;
+	font-weight: 800;
+}
+
+.rangemodal #gtotabletype span,
+.rangemodal #gtostack span {
+	margin: 0 10px 0 2px;
+	color: #71717a;
+	font-size: 12px;
+}
+
+.rangemodalaction {
+	display: flex;
+	gap: 8px;
+}
+
+body .rangemodalhead .rangemodalcopy {
+	min-height: 36px;
+	padding: 0 14px;
+	border: 1px solid #3f3f46;
+	background: #18181b;
+	color: #d4d4d8;
+	font-size: 13px;
+	font-weight: 700;
+	cursor: pointer;
+}
+
+body .rangemodalhead .rangemodalcopy:hover {
+	border-color: #34d399;
+	color: #6ee7b7;
+}
+
+@media (max-width: 420px) {
+	.rangemodal .gtocontrolgrid.gtocontrolopen {
+		grid-template-columns: 1fr;
+	}
+
+	.rangemodalhead {
+		flex-wrap: wrap;
+		gap: 10px;
+	}
+}
+
+/* TASK-124 第五輪：座位卡加注用紅框（跟注藍框、行動中綠框） */
+.gtoseat-raise {
+	border-color: #e11d48;
+}
+
+.gtoseat-raise .gtoseatact {
+	color: #fb7185;
+	font-weight: 800;
+}
+
+/* 座位卡兼任行動線：同一人再次行動時，前一次動作以小字附在「行動中」下面 */
+.gtoseatprevious {
+	margin-top: 1px;
+	color: #71717a;
+	font-size: 10px;
+	font-weight: 700;
+}
+
+.rangeactionline:empty {
+	display: none;
+}
+
+/* TASK-124 A 案：翻前線接翻牌 */
+.rangestreetnode {
+	display: inline-flex;
+	flex: 0 0 auto;
+	align-items: center;
+	gap: 4px;
+	padding: 6px 10px;
+	border: 1px solid #3f3f46;
+	border-radius: var(--radiuscontrol);
+	background: #18181b;
+}
+
+#gtodeepflopnode {
+	cursor: pointer;
+}
+
+#gtodeepflopnode:hover,
+#gtodeepflopnode:focus-visible {
+	border-color: #34d399;
+	outline: none;
+}
+
+.rangestreetname {
+	margin-right: 4px;
+	color: #f4f4f5;
+	font-size: 12px;
+	font-weight: 800;
+}
+
+.rangestreetpot {
+	margin-left: 4px;
+	color: #71717a;
+	font-size: 11px;
+	font-weight: 700;
+}
+
+.rangeactionstrip .rangecrumbsep {
+	align-self: center;
+	color: #3f3f46;
+}
+
+/* 行動線上的牌面縮小到跟座位卡同高 */
+body .rangestreetnode .cardslot {
+	width: 30px;
+	min-width: 30px;
+	height: 32px;
+	min-height: 0;
+	padding: 4px 3px;
+	font-size: 12px;
+}
+
+
+/* TASK-124 第二段：自訂尺寸 */
+.gtoseat.gtoseat-custom {
+	border: 1px dashed #e11d48;
+}
+
+.gtoseat-custom .gtoseatact {
+	color: #fb7185;
+}
+
+.rangecustomraise,
+.rangevillainwidth {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	color: #a1a1aa;
+	font-size: 12px;
+}
+
+.rangecustominput,
+.rangevillainwidth select {
+	width: 96px;
+	height: 32px;
+	padding: 0 8px;
+	border: 1px solid #3f3f46;
+	border-radius: var(--radiuscontrol);
+	background: #18181b;
+	color: #f4f4f5;
+	font-size: 13px;
+}
+
+.rangevillainwidth select {
+	width: auto;
+}
+
+.rangecustominput:focus,
+.rangevillainwidth select:focus {
+	border-color: #34d399;
+	outline: none;
+}
+
+/* 使用說明搬到情境列「設定」旁，大小跟設定鈕一致 */
+.rangecontext .rangeguide {
+	order: 1;
+	font-size: 12px;
+}
+
+.rangecontext .rangeguide summary {
+	display: inline-flex;
+	align-items: center;
+	height: 24px;
+	padding: 0 8px;
+	border-radius: var(--radiuscontrol);
+}
+
+.rangecontext .rangeguidebody {
+	right: auto;
+	left: 0;
+}
+
+/* 動作卡只留動作名；比例與 combo 數統一看動作圖例 */
+.gtolegendcombo {
+	display: block;
+	color: #71717a;
+	font-size: 11px;
+	text-align: right;
+}
+
+/* 起手牌矩陣：連點、拖曳時不要反白選字 */
+.rangegrid {
+	user-select: none;
+	-webkit-user-select: none;
+}
+
+/* 動作卡變矮後，自訂尺寸的輸入框與按鈕跟著同高 */
+.rangecustomraise .rangecustominput,
+body[data-backfallback] .rangecustomraise .gtotreectl {
+	height: 32px;
+	min-height: 32px;
+	padding-top: 0;
+	padding-bottom: 0;
+}
+
+/* 動作卡：不用左側色塊，改成邊框＋文字顏色（棄牌原本是深色色塊，跟背景分不出來） */
+.rangeactiontile {
+	grid-template-columns: auto;
+}
+
+.rangeactiontile-raise,
+.rangeactiontile-jam {
+	border-color: #e11d48;
+}
+
+.rangeactiontile-raise .rangeactionname,
+.rangeactiontile-jam .rangeactionname {
+	color: #fb7185;
+}
+
+.rangeactiontile-call,
+.rangeactiontile-limp {
+	border-color: #38bdf8;
+}
+
+.rangeactiontile-call .rangeactionname,
+.rangeactiontile-limp .rangeactionname {
+	color: #7dd3fc;
+}
+
+.rangeactiontile-check {
+	border-color: #64748b;
+}
+
+.rangeactiontile-fold {
+	border-color: #71717a;
+}
+
+.rangeactiontile-fold .rangeactionname,
+.rangeactiontile-check .rangeactionname {
+	color: #d4d4d8;
+}
+
+/* 起手牌矩陣右下角的 EV（bb） */
+.rangegrid .gtocell {
+	position: relative;
+}
+
+.gtocellev {
+	position: absolute;
+	right: 3px;
+	bottom: 2px;
+	color: rgba(244, 244, 245, 0.85);
+	font-size: 9px;
+	line-height: 1;
+	text-shadow: 0 0 2px #000;
+	pointer-events: none;
+}
+
+/* 不在這個節點範圍內的牌：比棄牌（#1f1f23）更暗，字也淡掉 */
+.rangegrid .gtocell.gtocellout {
+	background: #0b0b0d;
+}
+
+.rangegrid .gtocellout .gtocelllabel {
+	color: #3f3f46;
+}
+
+.rangeactiontile-bet {
+	border-color: #f43f5e;
+}
+
+.rangeactiontile-bet .rangeactionname {
+	color: #fb7185;
+}
+
+/* 座位卡底下的「檢視」：只看那一步的範圍，不清掉後面 */
+.gtoseatwrap .gtoseatview {
+	display: block;
+	height: 18px;
+	min-height: 0;
+	margin: 4px auto 0;
+	padding: 0 6px;
+	border: 1px solid #3f3f46;
+	border-radius: 6px;
+	background: transparent;
+	color: #a1a1aa;
+	font-size: 10px;
+	font-weight: 700;
+	line-height: 16px;
+	cursor: pointer;
+}
+
+body[data-backfallback] .gtoseatwrap .gtoseatview {
+	height: 18px;
+	min-height: 0;
+}
+
+.gtoseatwrap .gtoseatview:hover,
+.gtoseatwrap .gtoseatview:focus-visible {
+	border-color: #34d399;
+	color: #6ee7b7;
+	outline: none;
+}
+
+/* 檢視中，後面原本走過的動作 */
+.gtoseat.gtoseat-ghost {
+	opacity: 0.45;
+	border-style: dashed;
+}
+
+/* 滑到動作上：這個動作超過 50% 的牌加亮框 */
+/* 有框起來的牌時，其餘的格子調暗，讓框起來的那一群跳出來 */
+.rangegrid:has(.gtocellhot) .gtocell:not(.gtocellhot) {
+	opacity: 0.35;
+}
+
+.gtolegenditem[data-gtoactionkey] {
+	cursor: default;
+}
+
+/* 「檢視」放在座位卡外面（卡片下方），不跟卡片本身的點擊重疊 */
+.rangeactionstrip {
+	align-items: flex-start;
+}
+
+.gtoseatwrap {
+	display: flex;
+	flex: 1 0 auto;
+	flex-direction: column;
+	min-width: 76px;
+}
+
+.gtoseatwrap .gtoseat {
+	flex: 0 0 auto;
+}
+
+.rangeghostrun {
+	display: flex;
+	flex: 0 0 auto;
+	gap: 6px;
+	opacity: 0.45;
+}
+
+/* 手牌詳情：不在節點範圍 */
+.rangeinspectout {
+	margin-top: 10px;
+	padding: 10px 12px;
+	border: 1px dashed #3f3f46;
+	border-radius: 10px;
+	color: #a1a1aa;
+	font-size: 13px;
+	line-height: 1.6;
+}
+
+/* 手牌詳情：翻後各花色組合 */
+.rangecombotitle {
+	margin-top: 14px;
+	color: #71717a;
+	font-size: 12px;
+	font-weight: 700;
+}
+
+.rangecombolist {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	margin-top: 6px;
+}
+
+.rangecomborow {
+	display: grid;
+	grid-template-columns: auto 1fr;
+	align-items: center;
+	column-gap: 8px;
+	row-gap: 2px;
+}
+
+.rangecomboname {
+	display: inline-flex;
+	gap: 2px;
+}
+
+.rangecomboname .cardslot {
+	width: 22px;
+	min-width: 22px;
+	height: 26px;
+	min-height: 0;
+	padding: 0;
+	font-size: 11px;
+}
+
+.rangecombobar {
+	display: flex;
+	height: 8px;
+	overflow: hidden;
+	border-radius: 4px;
+	background: #27272a;
+}
+
+.rangecombotext {
+	grid-column: 2;
+	color: #a1a1aa;
+	font-size: 11px;
+}
+
+
+/* Flop 節點不被同列較高的卡片（帶檢視按鈕）撐高 */
+.rangeghostrun {
+	align-items: flex-start;
+}
+
+.rangeactionstrip .rangestreetnode {
+	align-self: flex-start;
 }

@@ -6,10 +6,6 @@ let savebusy=false
 let sessionchips=[]
 let leaveguard=bindleaveguard()
 
-if(!sessionid){
-	location.href="sessionlist.html"
-}
-
 function structureedittext(key){
 	let language=weblsget(WEBLSNAME+"language",false)
 	if(!language){
@@ -522,6 +518,10 @@ function buildstructeditor(){
 }
 
 function loadtimer(){
+	if(!ptresourceid(sessionid)){
+		ptsessionfeatureback("ERROR_session_not_found",sessionid)
+		return
+	}
 	updatesync(false,structureedittext("syncloading"))
 	setenabled(false)
 	let loadingid=ptloadingstart("#structEditList")
@@ -541,7 +541,7 @@ function loadtimer(){
 			buildstructeditor()
 			updatesync(true,structureedittext("syncok"))
 			setenabled(true)
-		}else{
+		}else if(!data||!ptsessionfeatureback(data["data"],sessionid)){
 			updatesync(false,structureedittext("syncfail"))
 			showtoast(structureedittext("loadfail"),"err")
 		}

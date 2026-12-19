@@ -8,6 +8,9 @@ upload/
 introduction copy.md
 pokertrace-firebase-adminsdk-fbsvc-bdb33658a6.json
 localenv.cmd
+vapid_private.pem
+vapid_public.pem
+vapid_public.key
 localtoken.md
 log/
 db.sqlite3

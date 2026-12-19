@@ -783,10 +783,44 @@ try:
 			},SETTING["dbsetting"])
 		_broadcastsessiontimer(sessionrow)
 
+		sessionname=str(sessionrow.get("name") or "")
+		sessionstart=str(sessionrow.get("starttime") or "")[:19] or "-"
+		sessionurl=BASERUL+"session.html?id="+str(sessionid)
+		buyintext=format(int(_num(sessionrow.get("buyin"),0)),",")+" + "+format(int(_num(sessionrow.get("buyinfee"),0)),",")
+		startchiptext=format(int(_num(_sessionplayerstartchip(sessionrow),0)),",")
+		registertime=nowtime()
+		zhtwdetail=[
+			{"label": "場次：","value": sessionname,"url": sessionurl},
+			"開始時間："+sessionstart,
+			"買入："+buyintext,
+			"起始碼量："+startchiptext,
+			"報名時間："+registertime
+		]
+		endetail=[
+			{"label": "Session: ","value": sessionname,"url": sessionurl},
+			"Start time: "+sessionstart,
+			"Buy-in: "+buyintext,
+			"Starting chips: "+startchiptext,
+			"Registered at: "+registertime
+		]
+		if sessionrow.get("place"):
+			zhtwdetail.append("地點："+str(sessionrow.get("place")))
+			endetail.append("Venue: "+str(sessionrow.get("place")))
 		notifyevent(user["id"],sessionid,"registration",
 			"報名確認 Registration confirmed",
-			"你已成功報名「"+str(sessionrow.get("name") or "")+"」。You have registered for \""+str(sessionrow.get("name") or "")+"\".",
-			email=True)
+			"你已成功報名「"+sessionname+"」。You have registered for \""+sessionname+"\".",
+			email=True,emailcontent={
+				"zhtw": {
+					"title": "報名確認",
+					"message": "你已成功報名「"+sessionname+"」。",
+					"detail": zhtwdetail
+				},
+				"en": {
+					"title": "Registration confirmed",
+					"message": "You have registered for \""+sessionname+"\".",
+					"detail": endetail
+				}
+			})
 
 		return Response({
 			"success": True,
@@ -1138,10 +1172,49 @@ try:
 		target,summary=_upsertadvancetarget(row,sessionrow,targets,advancechip)
 		_broadcastsessiontimer(sessionrow)
 
+		sourcename=str(sessionrow.get("name") or "")
+		targetname=str(target.get("name") or "")
+		chiptext=format(int(advancechip),",")
+		sourcestart=str(sessionrow.get("starttime") or "")[:19] or "-"
+		targetstart=str(target.get("starttime") or "")[:19] or "-"
+		targeturl=BASERUL+"session.html?id="+str(target.get("id") or "")
+		sourceurl=BASERUL+"session.html?id="+str(sessionrow.get("id") or "")
+		qualifytime=nowtime()
+		venue=str(target.get("place") or sessionrow.get("place") or "")
+		zhtwdetail=[
+			{"label": "原場次：","value": sourcename,"url": sourceurl},
+			"原場次開始時間："+sourcestart,
+			{"label": "晉級至：","value": targetname,"url": targeturl},
+			"晉級碼量："+chiptext,
+			"晉級時間："+qualifytime,
+			"下一輪開始時間："+targetstart
+		]
+		endetail=[
+			{"label": "Session: ","value": sourcename,"url": sourceurl},
+			"Session start: "+sourcestart,
+			{"label": "Qualified for: ","value": targetname,"url": targeturl},
+			"Chip count: "+chiptext,
+			"Qualified at: "+qualifytime,
+			"Next round starts: "+targetstart
+		]
+		if venue:
+			zhtwdetail.append("地點："+venue)
+			endetail.append("Venue: "+venue)
 		notifyevent(row["userid"],sessionrow["id"],"advancement",
-			"晉級通知 Advanced",
-			"恭喜！你在「"+str(sessionrow.get("name") or "")+"」已晉級至「"+str(target.get("name") or "")+"」。You advanced to \""+str(target.get("name") or "")+"\".",
-			email=True)
+			"晉級通知 Qualified",
+			"恭喜！你在「"+sourcename+"」已晉級至「"+targetname+"」。You qualified for \""+targetname+"\".",
+			email=True,emailcontent={
+				"zhtw": {
+					"title": "晉級通知",
+					"message": "恭喜！你在「"+sourcename+"」已晉級至「"+targetname+"」。",
+					"detail": zhtwdetail
+				},
+				"en": {
+					"title": "Qualified",
+					"message": "Congratulations! You have qualified from \""+sourcename+"\" for \""+targetname+"\".",
+					"detail": endetail
+				}
+			})
 
 		return Response({
 			"success": True,

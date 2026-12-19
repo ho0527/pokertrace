@@ -425,6 +425,10 @@ function getprofitdata(row){
 	if(row["owned"]==true&&row["isown"]==true){
 		data["text"]=sessiontext("owner")
 		data["class"]="text-yellow-400"
+		if(row["private"]==true){
+			data["text"]=sessiontext("private")
+			data["class"]="text-red-400"
+		}
 	}else if(row["isstaff"]==true){
 		data["text"]=sessiontext("staff")
 		data["class"]="text-emerald-400"
@@ -639,7 +643,7 @@ function renderSessionTable(sessions){
 							<td class="relative py-2 px-2">${sessionshowmoney(row)||hasmyregistrationfinance(row)?getbuyintext(row):"-"}<a href="session.html?id=${row["id"]}" class="rowlink absolute inset-0 z-10"></a></td>
 							<td class="relative py-2 px-2">${getplacetext(row)}<a href="session.html?id=${row["id"]}" class="rowlink absolute inset-0 z-10"></a></td>
 							<td class="relative py-2 px-2 ${profitdata["class"]} font-bold">${profitdata["text"]}<a href="session.html?id=${row["id"]}" class="rowlink absolute inset-0 z-10"></a></td>
-							<td class="py-2 px-2" data-stop="true">
+							<td class="sessionactioncell py-2 px-2" data-stop="true">
 								${getregistrationaction(row)}
 								${cansessiontimer(row)?`<a href="control.html?sessionid=${row["id"]}" class="text-emerald-400 hover:underline mr-2">${sessiontext("timer")}</a>`:(cansessiondisplay(row)?`<a href="display.html?sessionid=${row["id"]}" class="text-cyan-400 hover:underline mr-2">${sessiontext("displaytimer")}</a>`:`<a href="structure.html?sessionid=${row["id"]}" class="text-emerald-400 hover:underline mr-2">${sessiontext("structure")}</a>`)}
 								${cansessioncopy(row)?`<input type="button" class="text-blue-400 hover:underline copysession cursor-pointer" data-id="${row["id"]}" value="${sessiontext("copy")}">`:""}

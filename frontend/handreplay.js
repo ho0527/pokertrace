@@ -28,6 +28,7 @@ let hrspeed=1
 let hrshowpotchips=true
 // all-in 勝率逐街快取: hrequitymap[街別]={ 座位: { win, outs } }; 沿用 handdetail 的解算器邏輯
 let hrequitymap={}
+let hrequitygeneration=0
 let hrbbmode=false
 let hrpotside="right"
 
@@ -163,7 +164,7 @@ function hrpotburnshtml(frame){
 		return ""
 	}
 	let cards=""
-	for(let i=0;i<burns.length;i=i+1){
+	for(let i=burns.length-1;i>=0;i=i-1){
 		let b=burns[i]||{}
 		if(b.shown&&b.card){
 			cards=cards+`<span class="bc-burncard shown">${hrcardface(b.card,true)}</span>`
@@ -628,7 +629,10 @@ function hrbuildframes(hand){
 	hrwinhighlight=hrbuildwinhighlight(hand)
 	// 梭哈是一街一街發牌，第一格畫面只有三街那三張；其餘牌型一開始就發滿。
 	let studed=streets.length>0&&streets[0].dealed
-	let maxhole=0
+	let maxhole=2
+	if(typeof handgameholecount=="function"){
+		maxhole=handgameholecount(hand["gametype"])
+	}
 	for(let i=0;i<seatlist.length;i=i+1){
 		let count=hrseatcards(seatlist[i]).length
 		if(maxhole<count){
@@ -865,7 +869,7 @@ function hrseatposhtml(seat,seatno,x,y,isdealer,frame,upward){
 	let visible=hrcardvisible(seatno,ss,frame)
 	let cards=hrseatcards(seat)
 	// 底牌張數依牌型（Hold'em 2 / Omaha 4 / 梭哈 7）；蓋牌者預設收牌(牌背); 但「顯示所有底牌」時仍亮出(座位維持暗化)
-	let holecount=cards.length>0?cards.length:2
+	let holecount=Math.max(cards.length,frame.dealt||2)
 	// **梭哈不是一開始就七張在手上**：三街發三張，之後每街各發一張。
 	// frame.dealt 是這一格畫面已經發到第幾張，超過的還沒發出來就不要畫。
 	if(0<frame.dealt&&frame.dealt<holecount){
@@ -897,15 +901,21 @@ function hrseatposhtml(seat,seatno,x,y,isdealer,frame,upward){
 	let equityhtml=hrequityhtml(seatno,ss,frame)
 	// 顯示勝率小標(含 outs)的座位提高層級, 避免小標被相鄰座位框蓋掉
 	let eqcls=equityhtml?" eq":""
+	if(x<40){
+		eqcls=eqcls+" edgeleft"
+	}else if(x>60){
+		eqcls=eqcls+" edgeright"
+	}
 	return `
 		<div class="bc-seatpos${eqcls}" style="left:${x}%;top:${y}%">
 			${hrupcardshtml(seat,seatno,frame,upward)}
-			<div class="bc-seatbox${win}${foldcls}${acting}">${dealer}${allinbadge}${equityhtml}
+			<div class="bc-seatbox${win}${foldcls}${acting}">${dealer}${allinbadge}
 				<div class="bc-avatar">${hresc(hrinitial(seat["name"]))}</div>
 				<div class="bc-name">${name}</div>
 				<div class="bc-chip">${hresc(hrfmtamt(remain))}</div>
 				<div class="bc-seatcards">${cardshtml}</div>
 				${actionhtml}
+				${equityhtml}
 			</div>
 		</div>`
 }
@@ -937,7 +947,7 @@ function hrupcardshtml(seat,seatno,frame,upward){
 		return ""
 	}
 	let cards=hrseatcards(seat)
-	let holecount=cards.length
+	let holecount=Math.max(cards.length,frame.dealt||0)
 	if(0<frame.dealt&&frame.dealt<holecount){
 		holecount=frame.dealt
 	}
@@ -957,17 +967,13 @@ function hrupcardshtml(seat,seatno,frame,upward){
 
 // outs 以精簡色字(rank+花色)呈現, 節省空間避免手機卡到
 function hroutspips(outs){
-	let max=6
 	let html=""
-	for(let i=0;i<outs.length&&i<max;i=i+1){
+	for(let i=0;i<outs.length;i=i+1){
 		let text=String(outs[i]||"")
 		if(text.length<2){ continue }
 		let rank=text.substring(0,text.length-1).toUpperCase()
 		let info=hrsuitinfo(text.substring(text.length-1))
 		html=html+`<span class="${info["red"]?"r":""}">${hresc(rank)}${info["symbol"]}</span>`
-	}
-	if(outs.length>max){
-		html=html+`<span class="mo">+${outs.length-max}</span>`
 	}
 	return html
 }
@@ -987,11 +993,18 @@ function hrequityhtml(seatno,ss,frame){
 	}
 	let pct=streetmap[seatno].win
 	let outs=streetmap[seatno].outs||[]
-	let outshtml=outs.length?` <span class="bc-outs">${hroutspips(outs)}</span>`:""
+	const CHOPLIST=streetmap[seatno]["chopoutlist"]||[]
+	let outshtml=""
+	if(outs.length){
+		outshtml=outshtml+`<span class="bc-outs">${hresc(hdt("outs"))} (${outs.length}) ${hroutspips(outs)}</span>`
+	}
+	if(CHOPLIST.length){
+		outshtml=outshtml+`<span class="bc-outs">${hresc(hrtext("chopout"))} (${CHOPLIST.length}) ${hroutspips(CHOPLIST)}</span>`
+	}
 	// 沒 outs 時, 依解算器狀態顯示「需要翻牌 / 後門聽牌 / 聽死牌 / 平分」等
-	let statustext=hrequitystatuslabel(streetmap[seatno].status,outs.length>0)
+	let statustext=hrequitystatuslabel(streetmap[seatno].status,outs.length>0||CHOPLIST.length>0)
 	let statushtml=statustext?` <span class="bc-eqstatus">${hresc(statustext)}</span>`:""
-	return `<span class="bc-equity">${hresc(pct)}%${outshtml}${statushtml}</span>`
+	return `<span class="bc-equity"><span>${hresc(pct)}%</span>${outshtml}${statushtml}</span>`
 }
 
 // 把 equity 端點的 status 對成解算器式文字(走 translate, 換語言自動更新); 有 outs 時不另標
@@ -1247,7 +1260,7 @@ function hrbindtablegesture(){
 	if(!stage){
 		return
 	}
-	stage.style.touchAction="none"
+	stage.style.touchAction="pan-y"
 	let timer=null
 	let startx=0
 	let scrubbing=false
@@ -1314,6 +1327,49 @@ function hrshow(){
 		return
 	}
 	document.getElementById("hrstage").innerHTML=hrtablehtml(hrhand,frame)
+	const STAGE=document.getElementById("hrstage")
+	const TABLE=STAGE.querySelector(".bc-tablewrap")
+	const SEATLIST=STAGE.querySelectorAll(".bc-seatpos")
+	const BOARDLIST=STAGE.querySelectorAll(".bc-board .bc-card")
+	let minimumheight=360
+	if(BOARDLIST.length){
+		const FIRSTCARD=BOARDLIST[0].getBoundingClientRect()
+		const LASTCARD=BOARDLIST[BOARDLIST.length-1].getBoundingClientRect()
+		for(let i=0;i<SEATLIST.length;i=i+1){
+			const EQUITY=SEATLIST[i].querySelector(".bc-equity")
+			if(EQUITY){
+				const LABEL=EQUITY.getBoundingClientRect()
+				const DISTANCE=Math.abs(0.5-parseFloat(SEATLIST[i].style.top)/100)
+				if(LABEL.left<LASTCARD.right&&FIRSTCARD.left<LABEL.right&&DISTANCE>0){
+					const SEATBOUNDARY=SEATLIST[i].getBoundingClientRect()
+					const CENTERBOUNDARY=STAGE.querySelector(".bc-center").getBoundingClientRect()
+					minimumheight=Math.max(minimumheight,(SEATBOUNDARY.height/2+CENTERBOUNDARY.height/2+4)/DISTANCE)
+				}
+			}
+		}
+	}
+	TABLE.style.minHeight=minimumheight+"px"
+	for(let adjustment=0;adjustment<3;adjustment=adjustment+1){
+		const BOUNDARY=TABLE.getBoundingClientRect()
+		let top=BOUNDARY.top
+		let bottom=BOUNDARY.bottom
+		for(let i=0;i<SEATLIST.length;i=i+1){
+			const SEATBOUNDARY=SEATLIST[i].getBoundingClientRect()
+			const CENTER=SEATBOUNDARY.left-BOUNDARY.left+SEATBOUNDARY.width/2
+			const INSET=SEATBOUNDARY.width/2+8
+			SEATLIST[i].style.left=Math.max(INSET,Math.min(BOUNDARY.width-INSET,CENTER))+"px"
+			top=Math.min(top,SEATBOUNDARY.top-16)
+			bottom=Math.max(bottom,SEATBOUNDARY.bottom+16)
+		}
+		const MARGINTOP=12+BOUNDARY.top-top
+		const MARGINBOTTOM=12+bottom-BOUNDARY.bottom
+		TABLE.style.marginTop=MARGINTOP+"px"
+		TABLE.style.marginBottom=MARGINBOTTOM+"px"
+		const OVERFLOW=BOUNDARY.height+MARGINTOP+MARGINBOTTOM+8-STAGE.clientHeight
+		if(adjustment<2&&OVERFLOW>0&&BOUNDARY.height>minimumheight){
+			TABLE.style.height=Math.max(minimumheight,BOUNDARY.height-OVERFLOW-8)+"px"
+		}
+	}
 	document.getElementById("hrphase").textContent=frame.phase
 	document.getElementById("hrprogress").textContent=(hrindex+1)+"/"+hrframes.length
 	let seek=document.getElementById("hrseek")
@@ -1322,6 +1378,13 @@ function hrshow(){
 	document.getElementById("hrprev").disabled=hrindex<=0
 	document.getElementById("hrnext").disabled=hrindex>=hrframes.length-1
 }
+
+window.addEventListener("resize",function(){
+	const OVERLAY=document.getElementById("hroverlay")
+	if(OVERLAY&&!OVERLAY.hidden){
+		hrshow()
+	}
+})
 
 function hrgoto(index){
 	if(index<0){ index=0 }
@@ -1366,6 +1429,7 @@ function hrtoggleplay(){
 
 function hrclose(){
 	hrpause()
+	hrequitygeneration=hrequitygeneration+1
 	let root=document.getElementById("hroverlay")
 	if(root){
 		root.setAttribute("hidden","")
@@ -1401,17 +1465,21 @@ function hrloadequity(hand){
 		return
 	}
 	for(let i=0;i<plan.streets.length;i=i+1){
-		hrfetchstreetequity(plan,plan.streets[i],1)
+		hrfetchstreetequity(plan,plan.streets[i],1,hrequitygeneration)
 	}
 }
 
 // 逐街抓勝率; 這條街失敗(伺服器忙 / 偶發網路)時自動重試, 避免「某條街(例如轉牌)勝率不見」
-function hrfetchstreetequity(plan,streetitem,attempt){
+function hrfetchstreetequity(plan,streetitem,attempt,generation){
+	if(generation!=hrequitygeneration){
+		return
+	}
 	let handlist=[]
 	for(let k=0;k<plan.seats.length;k=k+1){
 		handlist.push(plan.seats[k].cards.slice())
 	}
 	let bodydata={
+		"dead": plan["dead"]||[],
 		gametype: plan.gametype,
 		handlist: handlist,
 		board: {
@@ -1421,6 +1489,9 @@ function hrfetchstreetequity(plan,streetitem,attempt){
 		}
 	}
 	ajax("POST",AJAXURL+"equity",function(event,data){
+		if(generation!=hrequitygeneration){
+			return
+		}
 		if(data&&data["success"]&&data["data"]){
 			let results=data["data"]["resultlist"]||data["data"]["results"]||[]
 			let bystreet={}
@@ -1428,16 +1499,17 @@ function hrfetchstreetequity(plan,streetitem,attempt){
 				let r=results[k]
 				if(r&&r["win"]!=null){
 					bystreet[plan.seats[k].seatno]={
-						win: Math.round(Number(r["win"])||0),
-						outs: r["outs"]||r["outlist"]||[],
-						status: r["status"]||""
+						"win": Math.round(Number(r["win"])||0),
+						"outs": r["outs"]||r["outlist"]||[],
+						"chopoutlist": r["chopoutlist"]||[],
+						"status": r["status"]||""
 					}
 				}
 			}
 			hrequitymap[streetitem["street"]]=bystreet
 			hrshow()
 		}else if(attempt<3){
-			setTimeout(function(){ hrfetchstreetequity(plan,streetitem,attempt+1) },400*attempt)
+			setTimeout(function(){ hrfetchstreetequity(plan,streetitem,attempt+1,generation) },400*attempt)
 		}
 	},JSON.stringify(bodydata),[
 		["Content-Type","application/json"],
@@ -1457,6 +1529,7 @@ function openhandreplay(hand){
 	hrframes=hrbuildframes(hand)
 	hrindex=0
 	hrequitymap={}
+	hrequitygeneration=hrequitygeneration+1
 	hrbuildoverlay()
 	let root=document.getElementById("hroverlay")
 	root.removeAttribute("hidden")

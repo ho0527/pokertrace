@@ -31,6 +31,7 @@ let gtostate={
 	stackbb:10,
 	position:"BTN",
 	antemode:"bba",   // 預設大盲 ante（現代錦標賽標準）；"each"=每人 ante（輸入值＝佔 BB %）、"bba"=大盲 ante（輸入值＝BB）
+	rangeversion:"gto",   // TASK-124："gto"＝顯示混合頻率（frequencymap）；"simple"＝只看清單，邊緣混合牌歸主動作或棄牌
 	anteratio:1   // ante 輸入值（依 antemode 解讀）；預設 1＝1bb 大盲 ante。0=無 ante。只影響 HE 的 push/fold 情境。
 }
 
@@ -106,7 +107,7 @@ function gtoloadstate(){
 		}
 		if(bundle&&typeof bundle.perseat=="boolean"){ gtoperseat=bundle.perseat }
 		if(bundle&&bundle.seatstacks){ gtoseatstacks=bundle.seatstacks }
-		if(bundle&&(bundle.street=="preflop"||bundle.street=="flop")){ gtostreet=bundle.street }   // 翻前/翻後切換也還原
+		gtostreet="preflop"   // TASK-124：翻後求解頁籤已拿掉，翻後改接在翻前行動線後面
 	}catch(e){}
 }
 
@@ -226,6 +227,8 @@ function gtopfbucket(tabletype,jammerpos,seats){
 }
 
 let gtoselected=""
+let gtohover=""    // TASK-124：滑鼠目前停在哪一格（只影響檢視器，不重繪矩陣）
+let gtolastcombobyaction={}    // TASK-124：目前情境各動作的組合數，檢視器用來決定要列哪些動作
 
 function gtotext(key){
 	if(!TRANSLATE[LANGUAGE]||!TRANSLATE[LANGUAGE]["gtopage"]){
@@ -402,7 +405,7 @@ function gtoapplystack(v,stacks){
 	gtoselected=""
 	gtotreereset(); gtodeepreset()
 	gtorenderstacks()   // 重繪讓輸入框顯示貼齊後的值
-	gtoapplymode(); gtorendergrid(); gtorendersummary(); gtorendermeta()
+	gtoapplymode(); gtorendergrid(); gtorendersummary()
 	gtosavestate()
 }
 
@@ -472,6 +475,9 @@ function gtocombos(r,c){
 
 // 頻率（混合）查詢：spotdata.frequencymap[hand] = { jam:60, fold:40 }
 function gtohandfrequency(spotdata,label){
+	if(gtostate.rangeversion=="simple"){
+		return null
+	}
 	if(spotdata&&spotdata.frequencymap&&spotdata.frequencymap[label]){
 		return spotdata.frequencymap[label]
 	}
@@ -484,6 +490,7 @@ function gtoactivespot(){
 		return gtotreeactorspot()
 	}
 	if(gtostate.spot=="DEEPTREE"){
+		if(gtodeep.postflop){ return gtodeeppostflopspot() }
 		return gtodeepactorspot()
 	}
 	return gtocurrentspot()
@@ -500,12 +507,29 @@ function gtohandactionfreq(spotdata,map,label){
 	return o
 }
 
+/*
+	這一手不在目前節點的範圍內（走到這裡之前就已經不會這樣打）。
+	求解結果的 evmap 只列範圍內的牌；沒有 evmap 時看行動線累積的 gtodeep.reach。
+	兩者都沒有（舊參考表、push/fold）就當作都在範圍內。
+*/
+function gtocelloutofrange(spotdata,label){
+	let outed=false
+	if(spotdata&&spotdata.evmap&&Object.keys(spotdata.evmap).length>0){
+		outed=!spotdata.evmap[label]
+	}else if(gtostate.spot=="DEEPTREE"&&gtodeepactor()&&gtodeep.reach&&gtodeep.reach[gtodeepactor()]){
+		outed=(gtodeep.reach[gtodeepactor()][label]||0)<0.005
+	}
+	return outed
+}
+
 function gtorendergrid(){
 	let spotdata=gtoactivespot()
 	let map=spotdata?gtobuildactionmap(spotdata):{}
 	let html=""
 	let combobyaction={}
 	let totalnonfold=0
+	let rangetotal=0   // 目前節點範圍內的 combo 數（不在範圍內的牌不算進比例）
+	gtolastfreqmap={}
 	let order=GTOACTIONORDER.concat(["fold"])
 	let n=gtoranks.length
 	for(let r=0;r<n;r=r+1){
@@ -513,11 +537,13 @@ function gtorendergrid(){
 			let label=gtohandlabel(r,c)
 			let combos=gtocombos(r,c)
 			let freqs=gtohandactionfreq(spotdata,map,label)
+			let outed=gtocelloutofrange(spotdata,label)
+			if(!outed){ rangetotal=rangetotal+combos }
 			let segs=""
 			for(let i=0;i<order.length;i=i+1){
 				let a=order[i]
 				let f=freqs[a]||0
-				if(f>0){
+				if(f>0&&!outed){
 					let it=GTOACTIONS[a]||GTOACTIONS["fold"]
 					segs=segs+`<span style="width:${f}%;background:${it.bg}"></span>`
 					combobyaction[a]=(combobyaction[a]||0)+combos*f/100
@@ -526,8 +552,26 @@ function gtorendergrid(){
 					}
 				}
 			}
+			// 右下角 EV（bb）：求解結果有 evmap 時，依這手牌的動作頻率加權。
+			// 求解器存的是整手淨得失（含已投入的盲注／加注），這裡加回行動者已投入的籌碼，
+			// 改成「從這一步起」的期望值：棄牌＝0，跟 GTO Wizard 的看法一致
+			let evhtml=""
+			if(!outed&&spotdata&&spotdata.evmap&&spotdata.evmap[label]){
+				let evitem=spotdata.evmap[label]
+				let ev=0
+				for(let a in freqs){
+					let value=evitem[a]
+					if(value==undefined&&a=="limp"){ value=evitem["call"] }
+					ev=ev+(freqs[a]||0)/100*(value||0)
+				}
+				if(gtostate.spot=="DEEPTREE"&&gtodeepactor()){ ev=ev+(gtodeep.committed[gtodeepactor()]||0) }
+				if(Math.abs(ev)<0.05){ ev=0 }   // 避免顯示 -0.0
+				evhtml=`<span class="gtocellev">${ev.toFixed(1)}</span>`
+			}
 			let selectedcls=label==gtoselected?" gtocellselected":""
-			html=html+`<div class="gtocell${selectedcls}" data-gtohand="${label}"><div class="gtocellsegs">${segs}</div><span class="gtocelllabel">${label}</span></div>`
+			if(outed){ selectedcls=selectedcls+" gtocellout" }
+			if(!outed){ gtolastfreqmap[label]=freqs }
+			html=html+`<div class="gtocell${selectedcls}" data-gtohand="${label}"><div class="gtocellsegs">${segs}</div><span class="gtocelllabel">${label}</span>${evhtml}</div>`
 		}
 	}
 	let gridel=domgetid("gtogrid")
@@ -539,16 +583,66 @@ function gtorendergrid(){
 	}
 	innerhtml("#gtogrid",html,false)
 	gtorenderemptynode(spotdata)
-	let total=gtototalcombos()
+	let total=rangetotal||gtototalcombos()
 	let pct=Math.round(totalnonfold/total*1000)/10
 	innertext("#gtopercent",pct+"%",false)
-	innertext("#gtocombos",Math.round(totalnonfold)+" / "+total+" combo",false)
-	gtorenderlegend(combobyaction)
+	innertext("#gtocombos",Math.round(totalnonfold)+" / "+Math.round(total)+" combo",false)
+	gtolastcombobyaction=combobyaction
+	gtorenderlegend(combobyaction,total)
 	gtobindcells()
+	gtobindactionhighlight()
+	gtohighlightaction(gtoviewactionkey())
 	gtorenderdetail()
 }
 
-function gtorenderlegend(combobyaction){
+/*
+	滑到動作卡或圖例上：矩陣裡這個動作超過 50% 的牌加亮框。
+	動作卡與圖例都帶 data-gtoactionkey（翻後各種下注尺寸都是 bet），矩陣重繪後重新綁。
+*/
+let gtolastfreqmap={}
+
+function gtohighlightaction(key){
+	let cells=document.querySelectorAll("#gtogrid [data-gtohand]")
+	for(let i=0;i<cells.length;i=i+1){
+		let freqs=gtolastfreqmap[cells[i].getAttribute("data-gtohand")]
+		let hot=false
+		// 不在節點範圍的格子不框（它們本來就不會走到這裡，框了會誤會成「GTO 這樣棄牌」）
+		if(key&&freqs&&(freqs[key]||0)>50&&!cells[i].classList.contains("gtocellout")){ hot=true }
+		cells[i].classList.toggle("gtocellhot",hot)
+	}
+}
+
+/*
+	檢視中：這一步在原本那條線上實際做了什麼動作，就把「GTO 這樣做超過 50%」的牌常駐框起來，
+	讓人一眼看出自己選的那個動作 GTO 會用哪些牌做。沒有在檢視就回空字串（不框）。
+*/
+function gtoviewactionkey(){
+	let key=""
+	if(gtostate.spot=="DEEPTREE"){
+		if(gtodeep.postflop&&gtodeeppostflopviewsave&&gtodeeppostflopviewsave.path[fspath.length]){
+			key=gtodeeppostflopkey(gtodeeppostflopviewsave.path[fspath.length].action)
+		}
+		if(!gtodeep.postflop&&gtodeepviewsave&&gtodeepviewsave.line[gtodeep.line.length]){
+			key=gtodeepviewsave.line[gtodeep.line.length].action
+		}
+	}
+	return key
+}
+
+function gtobindactionhighlight(){
+	let list=document.querySelectorAll("[data-gtoactionkey]")
+	for(let i=0;i<list.length;i=i+1){
+		if(!list[i].getAttribute("data-gtohighlightbound")){
+			list[i].setAttribute("data-gtohighlightbound","1")
+			list[i].addEventListener("mouseenter",function(){ gtohighlightaction(this.getAttribute("data-gtoactionkey")) })
+			list[i].addEventListener("mouseleave",function(){ gtohighlightaction(gtoviewactionkey()) })
+			list[i].addEventListener("focus",function(){ gtohighlightaction(this.getAttribute("data-gtoactionkey")) })
+			list[i].addEventListener("blur",function(){ gtohighlightaction(gtoviewactionkey()) })
+		}
+	}
+}
+
+function gtorenderlegend(combobyaction,total){
 	// 只顯示目前範圍出現的動作（外加 fold），讓圖例隨情境變化
 	let order=GTOACTIONORDER.concat(["fold"])
 	let html=""
@@ -559,12 +653,12 @@ function gtorenderlegend(combobyaction){
 			continue
 		}
 		let item=GTOACTIONS[action]
-		let pct=Math.round(combos/gtototalcombos()*1000)/10
+		let pct=Math.round(combos/(total||gtototalcombos())*1000)/10
 		html=html+`
-			<div class="gtolegenditem">
+			<div class="gtolegenditem" data-gtoactionkey="${action}">
 				<span class="gtolegendswatch" style="background:${item.bg}"></span>
 				<span class="gtolegendlabel">${gtoactionlabel(action)}</span>
-				<span class="gtolegendpct">${pct}%</span>
+				<span class="gtolegendpct">${pct}%<span class="gtolegendcombo">${Math.round(combos*10)/10} combo</span></span>
 			</div>
 		`
 	}
@@ -576,49 +670,72 @@ function gtorenderdetail(){
 	if(!box){
 		return
 	}
-	if(!gtoselected){
+	// TASK-124：滑過格子時檢視器先預覽該手牌，離開矩陣後回到已點選的那一手
+	let inspecthand=gtohover||gtoselected
+	if(!inspecthand){
 		box.innerHTML=`<div class="gtodetailhint">${gtotext("detailhint")}</div>`
 		return
 	}
 	let spotdata=gtoactivespot()
+	if(gtocelloutofrange(spotdata,inspecthand)){
+		// 不在這個節點的範圍：走到這裡之前這手牌就不會這樣打，不列頻率（避免誤會成「棄牌 100%」）
+		box.innerHTML=`
+			<div class="rangeinspecthand">${inspecthand}</div>
+			<div class="rangeinspectout">${gtotext("deep_outofrange")}</div>
+		`
+		return
+	}
 	let map=spotdata?gtobuildactionmap(spotdata):{}
-	let action=map[gtoselected]||"fold"
-	let freq=gtohandfrequency(spotdata,gtoselected)
-	let item=GTOACTIONS[action]||GTOACTIONS["fold"]
+	let action=map[inspecthand]||"fold"
+	let freq=gtohandfrequency(spotdata,inspecthand)
+	// TASK-124：檢視器照 mockup —— 大手牌名＋組合數，再把這個情境出現的每個動作都列成頻率條，
+	// 純策略也列（主動作 100%、其餘 0%），不再只丟一顆動作徽章。
+	let handcombo=12
+	if(inspecthand.length==2){
+		handcombo=6
+	}
+	if(inspecthand.charAt(2)=="s"){
+		handcombo=4
+	}
 	let html=`
-		<div class="gtodetailhead">
-			<span class="gtodetailhand">${gtoselected}</span>
-			<span class="gtodetailaction" style="background:${item.bg};color:${item.fg}">${gtoactionlabel(action)}</span>
-		</div>
+		<div class="rangeinspecthand">${inspecthand}</div>
+		<div class="rangeinspectcombo">${handcombo} combos</div>
 	`
-	if(freq){
-		const ORDERLIST=GTOACTIONORDER.concat(["fold"])
-		html=html+`<div class="gtofreqwrap">`
-		for(let i=0;i<ORDERLIST.length;i=i+1){
-			let a=ORDERLIST[i]
-			if(freq[a]==undefined){
-				continue
+	const ORDERLIST=GTOACTIONORDER.concat(["fold"])
+	html=html+`<div class="gtofreqwrap">`
+	for(let i=0;i<ORDERLIST.length;i=i+1){
+		let a=ORDERLIST[i]
+		let shown=a=="fold"||a==action||(gtolastcombobyaction[a]||0)>0
+		if(freq&&freq[a]!=undefined){
+			shown=true
+		}
+		if(shown){
+			let pct=0
+			if(freq&&freq[a]!=undefined){
+				pct=freq[a]
+			}
+			if(!freq&&a==action){
+				pct=100
 			}
 			let it=GTOACTIONS[a]
 			html=html+`
 				<div class="gtofreqrow">
 					<span class="gtofreqlabel">${gtoactionlabel(a)}</span>
-					<span class="gtofreqbar"><span style="width:${freq[a]}%;background:${it.bg}"></span></span>
-					<span class="gtofreqpct">${freq[a]}%</span>
+					<span class="gtofreqbar"><span style="width:${pct}%;background:${it.bg}"></span></span>
+					<span class="gtofreqpct">${pct}%</span>
 				</div>
 			`
 		}
-		html=html+`</div>`
-	}else{
-		html=html+`<div class="gtodetailnote">${gtotext("detailpure")}</div>`
 	}
+	html=html+`</div>`
 	// EV（全下相對棄牌，bb）：解釋為什麼這手該全下/棄/混合
-	let ev=(spotdata&&spotdata.ev)?spotdata.ev[gtoselected]:undefined
+	let ev=(spotdata&&spotdata.ev)?spotdata.ev[inspecthand]:undefined
 	if(ev!=undefined){
 		let sign=ev>0?"+":""
 		// let tag=Math.abs(ev)<0.1?gtotext("ev_indiff"):(ev>0?gtotext("ev_plus"):gtotext("ev_minus"))
 		html=html+`<div class="gtodetailev">${gtotext("ev_label")}：<span class="gtoevnum">${sign}${ev}BB</span></div>`
 	}
+	html=html+gtodeepcombodetail(inspecthand)
 	box.innerHTML=html
 }
 
@@ -628,7 +745,16 @@ function gtobindcells(){
 		cells[i].addEventListener("click",function(){
 			let label=this.getAttribute("data-gtohand")
 			gtoselected=(gtoselected==label)?"":label
+			gtohover=""
 			gtorendergrid()
+		})
+		cells[i].addEventListener("mouseenter",function(){
+			gtohover=this.getAttribute("data-gtohand")
+			gtorenderdetail()
+		})
+		cells[i].addEventListener("mouseleave",function(){
+			gtohover=""
+			gtorenderdetail()
 		})
 	}
 }
@@ -722,6 +848,31 @@ function gtoapplytabletype(n){
 // Ante：每人 ante（佔 BB %）− 數字框 +，只對 HE push/fold 有效。
 function gtorenderante(){
 	let row=domgetid("gtoanterow")
+	// 加注 & 抵抗：只有「無 / 大盲 ante 1BB」兩檔（只求解了這一種）
+	if(gtostate.gametype=="HE"&&gtostate.spot=="DEEPTREE"){
+		if(row){ row.style.display="" }
+		let anteon=(gtostate.anteratio||0)>0
+		innerhtml("#gtoante",`
+			<div class="flex flex-wrap items-center gap-1">
+				<input type="button" class="rounded-lg px-2 py-1 text-xs font-bold cursor-pointer ${anteon?"bg-zinc-800 text-zinc-300 hover:bg-zinc-700":"bg-emerald-500 text-zinc-950"}" data-deepante="0" value="${gtotext("ante_none")}">
+				<input type="button" class="rounded-lg px-2 py-1 text-xs font-bold cursor-pointer ${anteon?"bg-emerald-500 text-zinc-950":"bg-zinc-800 text-zinc-300 hover:bg-zinc-700"}" data-deepante="1" value="${gtotext("ante_deepbba")}">
+			</div>
+		`,false)
+		let deepantebuttons=document.querySelectorAll("[data-deepante]")
+		for(let i=0;i<deepantebuttons.length;i=i+1){
+			deepantebuttons[i].addEventListener("click",function(){
+				gtostate.anteratio=Number(this.getAttribute("data-deepante"))
+				gtostate.antemode="bba"
+				gtodeepreset()
+				gtoselected=""
+				gtodeeprender()
+				gtorendergrid()
+				gtorenderante()
+				gtosavestate()
+			})
+		}
+		return
+	}
 	let applies=gtostate.gametype=="HE"&&(gtostate.spot=="PUSHFOLD"||gtostate.spot=="PFTREE")&&(typeof GTOANTEOPEN!="undefined")
 	if(row){ row.style.display=applies?"":"none" }
 	if(!applies){ return }
@@ -801,7 +952,6 @@ function gtohandleoption(el){
 		if(positions.indexOf(gtostate.position)<0){ gtostate.position=positions[0] }
 		gtorenderstacks()
 		gtorenderpositions()
-		gtorendermeta()
 		gtostreetapplyforgame()
 		fslibloadmanifest()   // 切遊戲類型要重讀批次結果（HE→gtoresults、SD→shortdeckresults）
 		if(gtostate.gametype=="SD"){
@@ -822,7 +972,6 @@ function gtohandleoption(el){
 		if(positions.indexOf(gtostate.position)<0){ gtostate.position=positions.indexOf("BTN")>=0?"BTN":positions[0] }
 		gtorenderstacks()
 		gtorenderpositions()
-		gtorendermeta()
 	}
 	if(statekey=="tabletype"){
 		gtosyncseats()
@@ -849,7 +998,6 @@ function gtohandleoption(el){
 		}
 		gtorenderstacks()
 		gtorenderpositions()
-		gtorendermeta()
 	}
 	// 換桌型/籌碼/情境/位置都重置對戰樹，避免狀態錯亂
 	gtotreereset()
@@ -861,22 +1009,9 @@ function gtohandleoption(el){
 	gtorendersummary()
 	gtorenderscenariobar()
 	gtosavestate()
+	if(typeof preflopsolvercheckavailability=="function"){ preflopsolvercheckavailability() }
 }
 
-// 版本/來源/免責聲明：RFI 是參考資料，要標清楚不是 solver 算的
-function gtorendermeta(){
-	let matchupspot=typeof GTOMATCHUPSPOTS!="undefined"&&GTOMATCHUPSPOTS[gtostate.spot]
-	let ref=gtostate.spot=="RFI"||matchupspot
-	let ver=ref?gtotext("rfi_version"):GTOMETA.version
-	let source=ref?gtotext("rfi_source"):gtometasource()
-	innertext("#gtoversionvalue",ver+" · "+source,false)
-	let disc=gtotext("disclaimer")
-	if(gtostate.structure=="FL"){ disc=gtotext("fl_disclaimer") }
-	else if(gtostate.spot=="RFI"){ disc=gtotext("rfi_disclaimer") }
-	else if(matchupspot){ disc=gtotext("tbet_disclaimer") }
-	else if(gtostate.structure=="PL"){ disc=gtotext("pl_disclaimer") }
-	innertext("#gtodisclaimer",disc,false)
-}
 
 function gtobindoptions(){
 	// 綁定除了 position 以外的控制鈕（position 由 gtorenderpositions 自行綁定）
@@ -899,6 +1034,38 @@ function gtorendersummary(){
 	innertext("#gtosummary",summary,false)
 }
 
+function gtorenderauditcontext(){
+	// TASK-124：審閱提示是資料審閱筆記，一般訪客看了只會覺得工具不可靠，只給管理員看
+	let auditsection=domgetid("gtopreaudit")
+	if(auditsection){
+		auditsection.hidden=!(4<=Number(weblsget(WEBLSNAME+"permission")||0))
+	}
+	innertext("#gtopreaudittitle",gtotext("audit_title"),false)
+	innertext("#gtopreauditnote",gtotext("audit_note"),false)
+	innertext("#gtopreauditcount",gtotext("audit_count"),false)
+	innertext("#gtopreauditdetailtitle",gtotext("audit_details"),false)
+	innertext("#gtopreauditA1",gtotext("audit_a1"),false)
+	innertext("#gtopreauditA2",gtotext("audit_a2"),false)
+	innertext("#gtopreauditA3",gtotext("audit_a3"),false)
+	innertext("#gtopreauditA4",gtotext("audit_a4"),false)
+	innertext("#gtopreauditA5",gtotext("audit_a5"),false)
+	innertext("#gtopreauditpassed",gtotext("audit_b1_passed"),false)
+	innertext("#gtopreauditB2",gtotext("audit_b2"),false)
+	let related=[]
+	let deepactived=gtostate.spot=="DEEPTREE"&&gtostate.gametype=="HE"&&gtostate.tabletype!="2MAX"
+	if(deepactived){ related.push("A5") }
+	if(deepactived&&gtodeep.level>=1&&gtodeep.level<=3){ related.push("A1") }
+	if(deepactived&&gtodeep.level==2){ related.push("A2") }
+	if(deepactived&&gtodeep.level==3){ related.push("A3") }
+	let actor=gtodeepactor()
+	let effectivestack=gtodeepeffstack()
+	if(deepactived&&gtodeep.level==0&&gtostate.tabletype=="9MAX"&&actor=="UTG"&&effectivestack>=19&&effectivestack<=40){ related.push("A4") }
+	if(gtostate.spot=="RFI"&&gtostate.gametype=="HE"&&gtostate.tabletype=="9MAX"&&gtostate.position=="UTG"&&gtostate.stackbb>=19&&gtostate.stackbb<=40){ related.push("A4") }
+	if(gtostate.gametype=="HE"&&gtostate.spot=="PFTREE"){ related.push("B2") }
+	let relatedtext=related.length?gtotext("audit_related").replace("{items}",related.join(" / ")):gtotext("audit_unrelated")
+	innertext("#gtopreauditrelated",relatedtext,false)
+}
+
 // query string：?spot=PUSHFOLD&stackbb=10&position=BTN&hand=AKs（給未來手牌串接預留）
 function gtoapplyquery(){
 	let params=new URLSearchParams(location.search||"")
@@ -909,6 +1076,18 @@ function gtoapplyquery(){
 	let stackbb=params.get("stackbb")
 	let position=params.get("position")
 	let hand=params.get("hand")
+	let rangeversion=params.get("rangeversion")
+	if(rangeversion=="gto"||rangeversion=="simple"){
+		gtostate.rangeversion=rangeversion
+	}
+	let antemode=params.get("antemode")
+	let anteratio=params.get("anteratio")
+	if(antemode=="bba"||antemode=="each"){
+		gtostate.antemode=antemode
+	}
+	if(anteratio!=null&&anteratio!=""&&Number(anteratio)>=0){
+		gtostate.anteratio=Number(anteratio)
+	}
 	if(structure&&GTOOPTIONS.structure.indexOf(structure)>=0){
 		gtostate.structure=structure
 	}
@@ -963,7 +1142,7 @@ function gtoapplylanguage(){
 	let streetbtns=document.querySelectorAll("[data-gtostreet]")
 	for(let i=0;i<streetbtns.length;i=i+1){
 		let k=streetbtns[i].getAttribute("data-gtostreet")
-		streetbtns[i].value=gtotext(k=="flop"?"street_flop":"street_preflop")
+		streetbtns[i].value=gtotext("street_"+k)
 	}
 	innertext("#gtostructurelabel",gtotext("structurelabel"),false)
 	innertext("#gtogametypelabel",gtotext("gametypelabel"),false)
@@ -972,16 +1151,17 @@ function gtoapplylanguage(){
 	innertext("#gtostacklabel",gtotext("stacklabel"),false)
 	innertext("#gtoantelabel",gtotext("antelabel"),false)
 	innertext("#gtoposlabel",gtotext("poslabel"),false)
+	innertext("#gtorangeversionlabel",gtotext("rangeversionlabel"),false)
+	let versionbuttons=document.querySelectorAll("#gtorangeversion [data-gtoopt]")
+	for(let i=0;i<versionbuttons.length;i=i+1){
+		versionbuttons[i].value=gtotext("rangeversion_"+versionbuttons[i].getAttribute("data-gtovalue"))
+	}
 	gtorenderante()
 	innertext("#gtogridtitle",gtotext("gridtitle"),false)
 	innertext("#gtopercentlabel",gtotext("percentlabel"),false)
 	innertext("#gtolegendtitle",gtotext("legendtitle"),false)
 	innertext("#gtodetailtitle",gtotext("detailtitle"),false)
-	innertext("#gtosuitednote",gtotext("suitednote"),false)
-	innertext("#gtoversionlabel",gtotext("versionlabel"),false)
-	// 版本值與免責聲明由 gtorendermeta() 依情境設定（push/fold 自算 vs RFI 參考）
 	innertext("#gtotreetitle",gtotext("tree_title"),false)
-	innertext("#gtotreehint",gtotext("tree_hint"),false)
 	value("#gtotreeback",gtotext("tree_back"))
 	value("#gtotreereset",gtotext("tree_reset"))
 	// 導覽說明面板（HTML 放 translate.js 的 gtopage.guidehtml，雙語）
@@ -989,6 +1169,8 @@ function gtoapplylanguage(){
 	let guidebody=domgetid("gtoguidebody")
 	if(guidebody){ guidebody.innerHTML=gtotext("guidehtml") }
 	innertext("#gtostreetnote",gtotext("streetnote"),false)
+	gtorenderauditcontext()
+	if(typeof preflopsolverapplylanguage=="function"){ preflopsolverapplylanguage() }
 }
 
 /* ============== 動作樹（push/fold 對戰樹） ============== */
@@ -1300,11 +1482,19 @@ function gtotreerenderstrip(){
 	}
 }
 
-// 點座位快速跳位：重設後把該座位「之前」的每個人都設為蓋牌，讓該座位成為目前行動者。
+// 點座位快速跳位：已經做過的動作保留（重播到該座位為止），中間還沒行動的人補蓋牌，
+// 讓該座位成為目前行動者。TASK-124：原本一律全部重設成蓋牌，UTG 的加注會被洗掉。
 function gtotreejumpto(idx){
+	let oldline=gtotree.line.slice()
+	let target=gtoseats[idx]
 	gtotreereset()
-	for(let i=0;i<idx;i=i+1){
-		if(gtotree.terminal){ break }
+	for(let i=0;i<oldline.length;i=i+1){
+		let actor=gtoseats[gtotree.pointer]
+		if(gtotree.terminal||actor==target||actor!=oldline[i].pos){ break }
+		gtotreeapply(oldline[i].action)
+	}
+	for(let i=0;i<gtoseats.length;i=i+1){
+		if(gtotree.terminal||gtoseats[gtotree.pointer]==target){ break }
 		gtotreeapply("fold")
 	}
 	gtoselected=""
@@ -1350,26 +1540,14 @@ function gtotreeactionstats(){
 	return gtogenericactionstats(gtotreeactorspot())
 }
 
-function gtotreeactioncolor(a){
-	if(a=="fold"){ return "#18181b" }
-	if(a=="jam"){ return "#e11d48" }
-	if(a=="call"){ return "#38bdf8" }
-	return "#888"
-}
-
 function gtotreerenderactions(){
 	let actions=gtotreeavailableactions()
-	let stats=gtotreeactionstats()
 	let html=""
 	for(let i=0;i<actions.length;i=i+1){
 		let a=actions[i]
-		let combos=stats.totals[a]||0
-		let pct=stats.totalcombos>0?Math.round(combos/stats.totalcombos*1000)/10:0
 		html=html+`
-			<div class="min-w-[120px] flex-1 cursor-pointer rounded-2xl p-3 transition hover:brightness-110" style="background:${gtotreeactioncolor(a)}" data-gtotreeact="${a}">
-				<div class="text-sm font-bold text-white">${gtotreeshortlabel(a)}</div>
-				<div class="mt-1 text-2xl font-extrabold text-white">${pct}%</div>
-				<div class="text-xs text-white/80">${Math.round(combos*10)/10} combos</div>
+			<div class="rangeactiontile rangeactiontile-${a}" data-gtoactionkey="${a}" data-gtotreeact="${a}" role="button" tabindex="0">
+				<span class="rangeactionname">${gtotreeshortlabel(a)}</span>
 			</div>
 		`
 	}
@@ -1410,14 +1588,7 @@ function gtoperseatrender(){
 }
 
 // 對戰樹情境摘要：人數 · 結構 · ante（隨新控制項變化，讓樹看得出目前是哪個局面）
-function gtotreecontext(){
-	let parts=[gtonplayers()+gtotext("playersuffix"), gtostructurelabel(gtostate.structure)]
-	let ac=gtoantecents()
-	if(ac){ parts.push("ante "+(ac/100)+"bb") }
-	return parts.join(" · ")
-}
 function gtotreesethint(){
-	innerhtml("#gtotreehint",gtotext("tree_hint")+" <span class='text-emerald-300 font-bold'>｜ "+gtotreecontext()+"</span>",false)
 }
 function gtotreerender(){
 	innertext("#gtotreestatus",gtotreestatustext(),false)
@@ -1483,13 +1654,81 @@ function gtodeepeffstack(){
 	if(gtodeep.level==0){ return gtoseatstack(actor) }   // 開池＝開池者自己
 	return Math.min(gtoseatstack(actor),gtoseatstack(gtodeep.aggressor))   // 面對下注＝與加注者取 min
 }
+// 加注尺寸的全下門檻用「實際採用的求解深度」，跟求解器的 JAMRATIO 對得上
 function gtodeepprofile(){
+	if(gtostate.gametype=="HE"){ return gtodeepsolvedstack() }
 	return gtodeepeffstack()<62?50:100
 }
 // 深碼對戰樹的四層 range 查詢，依遊戲類型（GTO*/SD*）+ 深碼 profile 切換資料。
-function gtodeepdata(base100, base50){
+/*
+	每個深度各自的全桌求解（gtomultisolve.py --export → frontend/gtodeep/{n}bb.js、{n}bb_ante.js）。
+	用到哪個深度才載入那一支；載入前先用舊的 100bb / 50bb 表頂著，載入後重繪。
+	實際有效籌碼不在清單上（例如每座位籌碼模式）就取最接近的一檔。
+*/
+let gtodeepsolvemap={}
+let gtodeepsolveloading={}
+const GTODEEPSOLVEDLIST=[300,250,200,175,150,125,100,90,80,75,70,65,60,55,50,45,40,39,38,37,36,35,34,33,32,31,30,29,28,27,26,25,24,23,22,21,20,19,18,17,16,15,14,13,12,11,10]
+
+function gtodeepanteed(){
+	return gtostate.gametype=="HE"&&gtostate.spot=="DEEPTREE"&&(gtostate.anteratio||0)>0
+}
+
+function gtodeepsolvedstack(){
+	let stack=gtodeepeffstack()
+	let best=GTODEEPSOLVEDLIST[0]
+	for(let i=0;i<GTODEEPSOLVEDLIST.length;i=i+1){
+		if(Math.abs(GTODEEPSOLVEDLIST[i]-stack)<Math.abs(best-stack)){ best=GTODEEPSOLVEDLIST[i] }
+	}
+	return best
+}
+
+// 2–8 人桌各自求解（{n}bb_{人數}max.js）；10 人與 9 人用 9 人桌那份。
+// 該人數的檔還沒算好（載入失敗）就退回 9 人桌，不會卡在空白。
+let gtodeepsolvemissing={}
+
+function gtodeepsolvekey(){
+	let key=gtodeepsolvedstack()+"bb"
+	if(gtodeepanteed()){ key=key+"_ante" }
+	let player=gtonplayers()
+	if(player>=2&&player<=8&&!gtodeepsolvemissing[key+"_"+player+"max"]){ key=key+"_"+player+"max" }
+	return key
+}
+
+// 取目前深度的求解表；還沒載入就去載，先回 null
+function gtodeepsolvedtable(name){
+	let key=gtodeepsolvekey()
+	let entry=gtodeepsolvemap[key]
+	if(entry){ return entry[name]||null }
+	if(!gtodeepsolveloading[key]){
+		gtodeepsolveloading[key]=true
+		let script=document.createElement("script")
+		script.src=new URL("gtodeep/"+key+".js",document.querySelector("script[src*='gtopreflop.js']").src).href
+		script.addEventListener("load",function(){
+			if(gtostate.spot=="DEEPTREE"){
+				gtodeeprender()
+				gtorendergrid()
+			}
+		})
+		script.addEventListener("error",function(){
+			gtodeepsolvemissing[key]=true
+			if(gtostate.spot=="DEEPTREE"){
+				gtodeeprender()
+				gtorendergrid()
+			}
+		})
+		document.head.appendChild(script)
+	}
+	return null
+}
+
+function gtodeepdata(base100, base50, name){
 	if(gtostate.gametype=="SD"){ return null }   // 短牌走各自的 SD* 分支，不到這裡
-	if(gtodeepprofile()==50&&typeof base50!="undefined"){ return base50 }
+	const SOLVEDNAME={ "GTO3BET":"threebet", "GTOVS3BET":"vs3bet", "GTOVS4BET":"vs4bet", "GTOVS5BET":"vs5bet" }
+	if(name&&gtostate.gametype=="HE"){
+		let solvedtable=gtodeepsolvedtable(SOLVEDNAME[name])
+		if(solvedtable){ return solvedtable }
+	}
+	if(gtodeepeffstack()<62&&typeof base50!="undefined"){ return base50 }
 	return typeof base100!="undefined"?base100:null
 }
 // 單挑(2-max, HE)用 GTOHU 專屬資料；否則走 9/6-max 對位資料
@@ -1515,6 +1754,28 @@ function gtodeepopenspot(actor){
 		return open
 	}
 	let open
+	// 開池也用求解器那份的時機：有 ante，或這個人數有自己的求解檔（開池與後面的 3bet 應答同一次求解，才對得起來）
+	if(!gtodeephu()&&(gtodeepanteed()||gtodeepsolvekey().indexOf("max")>0)){
+		let antespot=gtodeepsolvedtable("open")
+		antespot=antespot&&antespot[actor]
+		if(antespot){
+			// 求解器的 SB 跟注＝補牌（limp）
+			if(antespot.call){
+				let frequencymap={}
+				for(let label in (antespot.frequencymap||{})){
+					let item={}
+					for(let key in antespot.frequencymap[label]){
+						let target=key
+						if(key=="call"){ target="limp" }
+						item[target]=antespot.frequencymap[label][key]
+					}
+					frequencymap[label]=item
+				}
+				return { "raise":antespot.raise||[], "limp":antespot.call, "frequencymap":frequencymap }
+			}
+			return antespot
+		}
+	}
 	if(gtodeephu()){ open=GTOHU.SB_OPEN }   // 單挑：SB 按鈕寬開牌
 	// 開池層用每檔籌碼各自的 RFI（gtodeeprfi.py 生成）；位置以 k 對應 9-max、每座位模式用開池者自己的籌碼
 	else{ open=(typeof GTORFI!="undefined"&&GTORFI["HE_"+gtodeeptt()+"_RFI_"+gtodeepeffstack()+"BB_"+gtodeeprfipos(actor)])||null }
@@ -1529,17 +1790,21 @@ function gtodeep3betspot(actor){
 	return gtodeep3betspotfor(actor,gtodeep.opener)
 }
 function gtodeep3betspotfor(actor,opener){
-	let d=gtostate.gametype=="SD"?(typeof SD3BET!="undefined"?SD3BET:null):gtodeepdata(typeof GTO3BET!="undefined"?GTO3BET:undefined,typeof GTO3BET_50!="undefined"?GTO3BET_50:undefined)
+	let d=gtostate.gametype=="SD"?(typeof SD3BET!="undefined"?SD3BET:null):gtodeepdata(typeof GTO3BET!="undefined"?GTO3BET:undefined,typeof GTO3BET_50!="undefined"?GTO3BET_50:undefined,"GTO3BET")
 	return (d&&d[actor+"v"+opener])||null
 }
 function gtodeepvs3betspot(){
 	if(gtodeephu()){ return GTOHU.SB_VS3BET }   // 單挑：SB 面對 BB 的 3bet
-	let d=gtostate.gametype=="SD"?(typeof SDVS3BET!="undefined"?SDVS3BET:null):gtodeepdata(typeof GTOVS3BET!="undefined"?GTOVS3BET:undefined,typeof GTOVS3BET_50!="undefined"?GTOVS3BET_50:undefined)
+	let d=gtostate.gametype=="SD"?(typeof SDVS3BET!="undefined"?SDVS3BET:null):gtodeepdata(typeof GTOVS3BET!="undefined"?GTOVS3BET:undefined,typeof GTOVS3BET_50!="undefined"?GTOVS3BET_50:undefined,"GTOVS3BET")
+	return (d&&d[gtodeep.opener+"v"+gtodeep.threebettor])||null
+}
+function gtodeepvs5betspot(){
+	let d=gtodeepdata(typeof GTOVS5BET!="undefined"?GTOVS5BET:undefined,typeof GTOVS5BET_50!="undefined"?GTOVS5BET_50:undefined,"GTOVS5BET")
 	return (d&&d[gtodeep.opener+"v"+gtodeep.threebettor])||null
 }
 function gtodeepvs4betspot(){
 	if(gtodeephu()){ return GTOHU.BB_VS4BET }   // 單挑：BB 面對 SB 的 4bet
-	let d=gtostate.gametype=="SD"?(typeof SDVS4BET!="undefined"?SDVS4BET:null):gtodeepdata(typeof GTOVS4BET!="undefined"?GTOVS4BET:undefined,typeof GTOVS4BET_50!="undefined"?GTOVS4BET_50:undefined)
+	let d=gtostate.gametype=="SD"?(typeof SDVS4BET!="undefined"?SDVS4BET:null):gtodeepdata(typeof GTOVS4BET!="undefined"?GTOVS4BET:undefined,typeof GTOVS4BET_50!="undefined"?GTOVS4BET_50:undefined,"GTOVS4BET")
 	return (d&&d[gtodeep.threebettor+"v"+gtodeep.opener])||null
 }
 
@@ -1798,6 +2063,10 @@ function gtodeepactorspot(){
 	if(gtodeep.terminal){ return null }
 	let actor=gtodeepactor()
 	if(!actor){ return null }
+	if(gtodeep.offtree&&gtodeep.level>=1){
+		let customspot=gtodeepcustomspot(actor)
+		if(customspot){ return customspot }
+	}
 	if(gtodeep.level==0){
 		let solvedspot=gtodeepsolvedspot(actor)
 		if(solvedspot){ return solvedspot }
@@ -1815,6 +2084,8 @@ function gtodeepactorspot(){
 		if(actor==gtodeep.threebettor){ return gtodeepvs4betspot() }
 		return gtodeepreferencevs4bet(actor)
 	}
+	// 面對 5bet：4bet 的開池者回應 3bet 者的 5bet（gtomultisolve.py 求解）
+	if(gtodeep.level==4&&actor==gtodeep.opener&&gtodeep.fivebettor==gtodeep.threebettor){ return gtodeepvs5betspot() }
 	return null
 }
 
@@ -1831,9 +2102,556 @@ function gtodeepresolveterminal(){
 	}
 	// 面對下注：排隊的人都回應完了 → 收線
 	if(gtodeep.queue.length==0){
-		if(gtodeep.callers.length>0){ gtodeep.terminal="flop" }   // 有人跟注 → 進翻牌（可能多人）
+		if(gtodeep.callers.length>0&&gtodeep.currentsize==gtotext("deepact_allin")){ gtodeep.terminal="allin" }   // 跟注全下 → 攤牌
+		else if(gtodeep.callers.length>0){ gtodeep.terminal="flop" }   // 有人跟注 → 進翻牌（可能多人）
 		else{ gtodeep.terminal=(gtodeep.aggressor==gtodeep.opener)?"openerwins":"threebettorwins" }   // 全蓋給最後加注者
 	}
+}
+
+/*
+	TASK-124 A 案：翻前線接翻牌。
+
+	範圍：每一步把行動者「每手牌選這個動作的頻率」乘進 gtodeep.reach[座位]，
+	走到翻牌時就是各人帶進翻牌的範圍。該節點沒有資料時不乘（範圍維持原樣），
+	乘完全部變 0（例如資料沒有 limp 這個動作）也不採用，避免送出空範圍。
+*/
+/*
+	TASK-124 第二段：自訂尺寸。
+
+	打了非標準尺寸後，這條線就離開預先算好的翻前樹（gtodeep.offtree）。
+	之後每個面對這一注的人，都向後端 solvepreflopspot 要一份「他 vs 下注者」的現場求解；
+	結果回來前先顯示最接近的既有表（標「近似」）。下注者的範圍預設是最接近的求解動作，
+	gtodeepvillainwidth 可手動改成「前 N% 牌」。離開樹之後再加注一律視為全下。
+*/
+let gtodeepcustomcache={}
+let gtodeepvillainwidth=0
+
+function gtodeepcustomkey(actor){
+	let list=[]
+	for(let i=0;i<gtodeep.line.length;i=i+1){
+		list.push(gtodeep.line[i].pos+":"+gtodeep.line[i].action+":"+gtodeep.line[i].size)
+	}
+	return list.join("|")+"#"+actor+"#"+gtodeepvillainwidth+"#"+gtostate.stackbb+"#"+gtoseats.length
+}
+
+function gtodeepcustomspot(actor){
+	let key=gtodeepcustomkey(actor)
+	let cached=gtodeepcustomcache[key]
+	if(cached&&cached!="pending"&&cached!="failed"){ return cached }
+	if(!cached){
+		const POSTFLOPORDER=["SB","BB","UTG","UTG1","MP","LJ","HJ","CO","BTN"]
+		let villain=gtodeep.aggressor
+		let herocommitted=gtodeep.committed[actor]||0
+		let villainbet=gtodeepsizenumber(gtodeep.currentsize)
+		let body={
+			"dead":Math.max(gtodeeppot()-herocommitted-villainbet,0),
+			"herocommitted":herocommitted,
+			"villainbet":villainbet,
+			"stack":gtodeepeffstack(),
+			"heroip":POSTFLOPORDER.indexOf(actor)>POSTFLOPORDER.indexOf(villain),
+			"villainwidth":gtodeepvillainwidth
+		}
+		if(gtodeep.reach[actor]){ body["herorange"]=gtodeep.reach[actor] }
+		if(gtodeep.reach[villain]){ body["villainrange"]=gtodeep.reach[villain] }
+		gtodeepcustomcache[key]="pending"
+		ajax("POST",AJAXURL+"solvepreflopspot",function(event,data){
+			if(data&&data["success"]&&data["data"]){
+				gtodeepcustomcache[key]=data["data"]
+			}else{
+				gtodeepcustomcache[key]="failed"
+			}
+			if(gtodeepcustomkey(gtodeepactor())==key){
+				gtodeeprender()
+				gtorendergrid()
+			}
+		},JSON.stringify(body),[
+			["Content-Type","application/json"]
+		],{timeout:60000})
+	}
+	return null
+}
+
+// 狀態列尾巴：近似（求解中）/ 已現場求解，附下注者範圍大小
+function gtodeepcustomnote(){
+	let note=""
+	if(gtodeep.offtree&&!gtodeep.terminal&&gtodeep.level>=1){
+		let cached=gtodeepcustomcache[gtodeepcustomkey(gtodeepactor())]
+		if(cached=="pending"){ note=gtotext("deep_customsolving") }
+		if(cached=="failed"){ note=gtotext("deep_customfailed") }
+		if(cached&&cached.villainpercent!=undefined){
+			note=gtotext("deep_customsolved").replace("{p}",cached.villainpercent)
+		}
+	}
+	return note
+}
+
+function gtodeepreplay(entry){
+	if(entry.custom){ gtodeep.pendingcustom=parseFloat(entry.size)||gtodeepeffstack() }
+	gtodeepapply(entry.action)
+}
+
+function gtodeepcustomraise(){
+	let input=domgetid("gtodeepcustomsize")
+	let size=parseFloat(input.value)
+	if(size>0){
+		let floor=gtodeepsizenumber(gtodeep.currentsize)
+		if(size<=floor){
+			pttoast(gtotext("deep_customtoosmall").replace("{n}",floor),"error")
+		}else{
+			gtodeep.pendingcustom=size
+			gtodeepact("raise")
+		}
+	}
+}
+
+function gtodeeprecordreach(actor,action){
+	let spot=gtodeepactorspot()
+	if(spot){
+		let map=gtobuildactionmap(spot)
+		let old=gtodeep.reach[actor]||{}
+		let next={}
+		let total=0
+		for(let r=0;r<gtoranks.length;r=r+1){
+			for(let c=0;c<gtoranks.length;c=c+1){
+				let label=gtohandlabel(r,c)
+				let freq=gtohandactionfreq(spot,map,label)
+				let value=freq[action]
+				if(value==undefined&&action=="limp"){ value=freq["call"] }
+				let before=old[label]
+				if(before==undefined){ before=1 }
+				next[label]=before*(value||0)/100
+				total=total+next[label]
+			}
+		}
+		if(total>0){ gtodeep.reach[actor]=next }
+	}
+}
+
+function gtodeepsizenumber(text){
+	if(text==gtotext("deepact_allin")){ return gtodeepeffstack() }
+	return parseFloat(text)||0
+}
+
+// 範圍字串（給後端 eval7）：翻前到得了這裡的牌都送（混合頻率的牌也算），頻率另外用 gtodeeprangeweight 帶權重
+function gtodeeprangestring(pos){
+	let weight=gtodeep.reach[pos]||{}
+	let list=[]
+	for(let label in weight){
+		if(weight[label]>=0.01){ list.push(label) }
+	}
+	if(!list.length){
+		for(let label in weight){
+			if(weight[label]>0){ list.push(label) }
+		}
+	}
+	return list.join(",")
+}
+
+// 169 格權重（0~1），後端當 CFR 起始 reach；沒有紀錄的位置不送＝全部 1
+function gtodeeprangeweight(pos){
+	let weight=gtodeep.reach[pos]
+	let output={}
+	if(weight){
+		for(let label in weight){
+			if(weight[label]>0){ output[label]=Math.round(weight[label]*10000)/10000 }
+		}
+	}
+	return output
+}
+
+// 進翻牌的人：最後加注者 + 跟注者，依翻後行動順序排（SB 最先、BTN 最後）
+function gtodeepflopplayers(){
+	const POSTFLOPORDER=["SB","BB","UTG","UTG1","MP","LJ","HJ","CO","BTN"]
+	let list=[gtodeep.aggressor].concat(gtodeep.callers)
+	list.sort(function(a,b){ return POSTFLOPORDER.indexOf(a)-POSTFLOPORDER.indexOf(b) })
+	return list
+}
+
+function gtodeeppot(){
+	let pot=0
+	for(let seat in gtodeep.committed){ pot=pot+gtodeep.committed[seat] }
+	return Math.round(pot*10)/10
+}
+
+function gtodeeprandomboard(){
+	const SUITLIST="shdc"
+	let board=[]
+	for(let i=0;board.length<3&&i<50;i=i+1){
+		let card=gtoranks[Math.floor(Math.random()*gtoranks.length)]+SUITLIST[Math.floor(Math.random()*4)]
+		if(board.indexOf(card)<0){ board.push(card) }
+	}
+	return board
+}
+
+let gtodeepboard=[]
+
+// 三～六人進翻牌：每個人都真的決策（solvemultiway）
+function gtodeepstartmultiway(players){
+	let maxcommitted=0
+	for(let seat in gtodeep.committed){ maxcommitted=Math.max(maxcommitted,gtodeep.committed[seat]) }
+	let playerlist=[]
+	for(let i=0;i<players.length;i=i+1){
+		playerlist.push({ "seat":players[i], "range":gtodeeprangestring(players[i]), "weight":gtodeeprangeweight(players[i]) })
+	}
+	let body={
+		"board":gtodeepboard,
+		"players":playerlist,
+		"pot":gtodeeppot(),
+		"stack":Math.max(gtodeepeffstack()-maxcommitted,0.5),
+		"betsizes":fsstate.betsizes,
+		"raise":fsstate.allowraise
+	}
+	innertext("#gtotreestatus",gtotext("deep_postflopsolving"),false)
+	ajax("POST",AJAXURL+"solvemultiway",function(event,data){
+		if(data&&data["success"]&&data["data"]){
+			gtodeep.postflop=true
+			gtodeep.ooppos=players[0]
+			gtodeep.ippos=players[players.length-1]
+			fsstate.data=data["data"]
+			fsstate.selected=""
+			gtoselected=""
+			fswizardfullreset()
+			fsrenderwizard()   // 尾端轉給 gtodeeprender / gtorendergrid
+		}else{
+			innertext("#gtotreestatus",gtodeepstatustext(),false)
+			pttoast(fstext("errfail"),"error")
+		}
+	},JSON.stringify(body),[
+		["Content-Type","application/json"]
+	],{timeout:90000})
+}
+
+function gtodeepstartpostflop(){
+	let players=gtodeepflopplayers()
+	if(gtodeepboard.length!=3){ gtodeepboard=gtodeeprandomboard() }
+	if(players.length>=3&&players.length<=6){
+		gtodeepstartmultiway(players)
+		return
+	}
+	let ooppos=players[0]
+	let ippos=players[players.length-1]
+	let bgranges=[]
+	for(let i=1;i<players.length-1;i=i+1){ bgranges.push(gtodeeprangestring(players[i])) }
+	let maxcommitted=0
+	for(let seat in gtodeep.committed){ maxcommitted=Math.max(maxcommitted,gtodeep.committed[seat]) }
+	let body={
+		"board":gtodeepboard,
+		"ooprange":gtodeeprangestring(ooppos),
+		"iprange":gtodeeprangestring(ippos),
+		"oopweight":gtodeeprangeweight(ooppos),
+		"ipweight":gtodeeprangeweight(ippos),
+		"shortdeck":false,
+		"pot":gtodeeppot(),
+		"stack":Math.max(gtodeepeffstack()-maxcommitted,0.5),
+		"betsizes":fsstate.betsizes,
+		"raise":fsstate.allowraise,
+		"thirdranges":bgranges,
+		"thirdrange":bgranges[0]||""
+	}
+	innertext("#gtotreestatus",gtotext("deep_postflopsolving"),false)
+	ajax("POST",AJAXURL+"solveflop",function(event,data){
+		if(data&&data["success"]&&data["data"]){
+			gtodeep.postflop=true
+			gtodeep.ooppos=ooppos
+			gtodeep.ippos=ippos
+			fsstate.data=data["data"]
+			fsstate.data.ooprange=body["ooprange"]
+			fsstate.data.iprange=body["iprange"]
+			fsstate.node="oop_root"
+			fsstate.selected=""
+			gtoselected=""
+			fsrenderresult()   // 只用來重設翻後狀態；畫面由 fsrenderwizard 尾端轉給 gtodeeprender / gtorendergrid
+		}else{
+			innertext("#gtotreestatus",gtodeepstatustext(),false)
+			pttoast(fstext("errfail"),"error")
+		}
+	},JSON.stringify(body),[
+		["Content-Type","application/json"]
+	],{timeout:90000})
+}
+
+function gtodeepleavepostflop(){
+	gtodeep.postflop=false
+}
+
+// 翻後動作名 → 翻前的動作類別（決定顏色與圖例）：各種下注尺寸都歸「下注」
+function gtodeeppostflopkey(action){
+	let key=action
+	if(action.indexOf("bet")==0){ key="bet" }
+	return key
+}
+
+/*
+	翻後節點轉成翻前矩陣吃的 spot 格式：frequencymap、evmap、各動作清單。
+	多個下注尺寸併成「下注」一色，EV 依頻率加權；不在 cells 裡的牌＝不在這個節點的範圍。
+*/
+function gtodeeppostflopspot(){
+	let spot=null
+	let node=fsstate.data&&!fsstate.terminal?fsstate.data.nodes[fsstate.node]:null
+	if(node){
+		spot={ "frequencymap":{}, "evmap":{} }
+		for(let label in node.cells){
+			let frequency={}
+			let evtotal={}
+			let best=""
+			for(let i=0;i<node.actions.length;i=i+1){
+				let key=gtodeeppostflopkey(node.actions[i])
+				let value=node.cells[label][i]||0
+				let ev=0
+				if(node.ev&&node.ev[label]){ ev=node.ev[label][i]||0 }
+				frequency[key]=(frequency[key]||0)+value
+				evtotal[key]=(evtotal[key]||0)+value*ev
+			}
+			let evitem={}
+			for(let key in frequency){
+				evitem[key]=0
+				if(frequency[key]>0){ evitem[key]=evtotal[key]/frequency[key] }
+				if(!best||frequency[key]>frequency[best]){ best=key }
+			}
+			spot.frequencymap[label]=frequency
+			spot.evmap[label]=evitem
+			if(best!="fold"){
+				if(!spot[best]){ spot[best]=[] }
+				spot[best].push(label)
+			}
+		}
+	}
+	return spot
+}
+
+// 翻後的動作卡：跟翻前同一種樣式，點了走 fswizardnext
+function gtodeeppostflopactions(){
+	let html=""
+	let node=fsstate.data&&!fsstate.terminal?fsstate.data.nodes[fsstate.node]:null
+	if(node){
+		for(let i=0;i<node.actions.length;i=i+1){
+			let a=node.actions[i]
+			html=html+`
+				<div class="rangeactiontile rangeactiontile-${gtodeeppostflopkey(a)}" data-gtoactionkey="${gtodeeppostflopkey(a)}" data-gtopostflopact="${a}" role="button" tabindex="0">
+					<span class="rangeactionname">${fsactionlabel(a)}</span>
+				</div>
+			`
+		}
+	}
+	if(gtodeeppostflopviewsave){
+		html=html+`<input type="button" class="gtotreebtn" id="gtodeeppostflopviewreturn" value="${gtotext("deep_viewreturn")}">`
+	}
+	if(fscannextstreet()){
+		html=html+`<input type="button" class="gtotreebtn" id="gtodeepnextstreet" value="${fsadvancestreetlabel()}">`
+	}
+	innerhtml("#gtotreeactions",html,false)
+	let tiles=document.querySelectorAll("[data-gtopostflopact]")
+	for(let i=0;i<tiles.length;i=i+1){
+		tiles[i].addEventListener("click",function(){
+			gtoselected=""
+			gtodeeppostflopviewsave=null   // 檢視中點動作＝從這裡分岔
+			fswizardnext(this.getAttribute("data-gtopostflopact"))
+		})
+	}
+	let postflopreturn=domgetid("gtodeeppostflopviewreturn")
+	if(postflopreturn){ postflopreturn.addEventListener("click",function(){ gtodeeppostflopviewreturn() }) }
+	let nextstreet=domgetid("gtodeepnextstreet")
+	if(nextstreet){
+		nextstreet.addEventListener("click",function(){ fsadvancestreet() })   // 先跳選牌視窗，選完才送出求解
+	}
+}
+
+// 撲克牌代號（AsKh）→ 169 格的標籤（AKo）
+function gtocombolabel(combo){
+	let r1=combo.charAt(0)
+	let r2=combo.charAt(2)
+	let label=r1+r2
+	if(gtoranks.indexOf(r1)>gtoranks.indexOf(r2)){ label=r2+r1 }
+	if(r1!=r2){
+		let suited="o"
+		if(combo.charAt(1)==combo.charAt(3)){ suited="s" }
+		label=label+suited
+	}
+	return label
+}
+
+/*
+	翻後手牌詳情：同一格裡每個實際 combo（含花色）的打法。
+	花色在翻後會影響打法（同花聽牌、阻擋牌），169 格的彙整會把差別平均掉。
+*/
+function gtodeepcombodetail(hand){
+	let html=""
+	let node=null
+	if(gtostate.spot=="DEEPTREE"&&gtodeep.postflop&&fsstate.data&&!fsstate.terminal){ node=fsstate.data.nodes[fsstate.node] }
+	if(node&&node.combos){
+		let rows=""
+		for(let combo in node.combos){
+			if(gtocombolabel(combo)==hand){
+				let segs=""
+				let parts=[]
+				for(let i=0;i<node.actions.length;i=i+1){
+					let value=node.combos[combo][i]||0
+					if(value>0){
+						let item=GTOACTIONS[gtodeeppostflopkey(node.actions[i])]||GTOACTIONS["fold"]
+						segs=segs+`<span style="width:${value}%;background:${item.bg}"></span>`
+						parts.push(fsactionlabel(node.actions[i])+" "+value+"%")
+					}
+				}
+				rows=rows+`
+					<div class="rangecomborow">
+						<span class="rangecomboname">${fscardglyph(combo.slice(0,2))}${fscardglyph(combo.slice(2,4))}</span>
+						<span class="rangecombobar">${segs}</span>
+						<span class="rangecombotext">${parts.join("・")}</span>
+					</div>
+				`
+			}
+		}
+		if(rows){ html=`<div class="rangecombotitle">${gtotext("deep_combotitle")}</div><div class="rangecombolist">${rows}</div>` }
+	}
+	return html
+}
+
+// 翻後某個節點由誰行動：多人求解的節點自己帶 seat，兩人樹看名稱開頭 oop / ip
+function gtodeepnodeseat(name){
+	let pos=gtodeep.ippos
+	let node=fsstate.data&&fsstate.data.nodes?fsstate.data.nodes[name]:null
+	if(node&&node.seat){
+		pos=node.seat
+	}else if(name.indexOf("oop")==0){
+		pos=gtodeep.ooppos
+	}
+	return pos
+}
+
+function gtodeeppostflopstatus(){
+	let text=fsterminaltext()
+	if(!fsstate.terminal){
+		let pos=gtodeepnodeseat(fsstate.node)
+		text=gtotext("deep_postflopturn").replace("{pos}",gtoposlabel(pos)).replace("{node}",fsnodelabel(fsstate.node))
+	}
+	return text
+}
+
+// 翻後每一步的座位卡：fspath 的節點名稱開頭是 oop / ip，對回翻前的座位
+// 翻後每一步的座位卡：fspath 的節點名稱開頭是 oop / ip，對回翻前的座位。
+// viewable＝目前這條街（卡片下方帶「檢視」，檢視中後面原本走過的淡淡接著）
+function gtodeeppostflopcards(path,terminaled,node,viewable){
+	let html=""
+	for(let i=0;i<path.length;i=i+1){
+		html=html+gtodeeppostflopcard(path[i],"",viewable?i:-1)
+	}
+	if(!terminaled&&node){
+		let pos=gtodeepnodeseat(node)
+		let acttext=gtotext("tree_toact")
+		if(viewable&&gtodeeppostflopviewsave){ acttext=gtotext("deep_viewnow") }
+		html=html+`
+			<div class="gtoseatwrap">
+				<div class="gtoseat gtoseat-act">
+					<div class="gtoseatpos">${gtoposlabel(pos)}</div>
+					<div class="gtoseatact">${acttext}</div>
+				</div>
+			</div>
+		`
+	}
+	if(viewable&&gtodeeppostflopviewsave){
+		// 目前檢視的那一步本身不重複畫，從下一步開始淡淡接著
+		for(let k=path.length+1;k<gtodeeppostflopviewsave.path.length;k=k+1){
+			html=html+gtodeeppostflopcard(gtodeeppostflopviewsave.path[k]," gtoseat-ghost",k)
+		}
+	}
+	return html
+}
+
+function gtodeeppostflopcard(entry,extraclass,viewindex){
+	let pos=entry.seat
+	if(!pos){
+		pos=gtodeep.ippos
+		if(entry.from.indexOf("oop")==0){ pos=gtodeep.ooppos }
+	}
+	let state="raise"
+	if(entry.action=="fold"){ state="fold" }
+	if(entry.action=="check"||entry.action=="call"){ state="call" }
+	let viewbutton=""
+	if(viewindex>=0){ viewbutton=`<input type="button" class="gtoseatview" data-gtopostflopview="${viewindex}" value="${gtotext("deep_view")}">` }
+	return `
+		<div class="gtoseatwrap">
+			<div class="gtoseat gtoseat-${state}${extraclass}">
+				<div class="gtoseatpos">${gtoposlabel(pos)}</div>
+				<div class="gtoseatact">${fsactionlabel(entry.action)}</div>
+			</div>
+			${viewbutton}
+		</div>
+	`
+}
+
+/*
+	翻後的「檢視」：只回看目前這條街的某一步，不清掉後面。
+	存 fspath 與目前節點；回到目前＝整份還原。檢視中點了動作＝從那裡分岔。
+*/
+let gtodeeppostflopviewsave=null
+
+function gtodeeppostflopview(index){
+	if(!gtodeeppostflopviewsave){
+		gtodeeppostflopviewsave={ "path":fspath.slice(), "node":fsstate.node, "terminal":fsstate.terminal, "terminalaction":fsstate.terminalaction }
+	}
+	let saved=gtodeeppostflopviewsave
+	fspath=saved.path.slice(0,index)
+	fsstate.node=saved.path[index].from
+	fsstate.terminal=false
+	fsstate.terminalaction=""
+	gtoselected=""
+	gtodeeprender()
+	gtorendergrid()
+}
+
+function gtodeeppostflopviewreturn(){
+	if(gtodeeppostflopviewsave){
+		let saved=gtodeeppostflopviewsave
+		gtodeeppostflopviewsave=null
+		fspath=saved.path
+		fsstate.node=saved.node
+		fsstate.terminal=saved.terminal
+		fsstate.terminalaction=saved.terminalaction
+	}
+	gtoselected=""
+	gtodeeprender()
+	gtorendergrid()
+}
+
+function gtodeepstreetnode(board,pot,clickable){
+	let name="Flop"
+	if(board.length==4){ name="Turn" }
+	if(board.length==5){ name="River" }
+	let attribute=""
+	if(clickable){ attribute=`id="gtodeepflopnode" role="button" tabindex="0" title="${gtotext("deep_flopnodetitle")}"` }
+	return `<span class="rangecrumbsep">›</span><div class="rangestreetnode" ${attribute}><span class="rangestreetname">${name}</span>${board.map(fscardglyph).join("")}<span class="rangestreetpot">${Math.round(pot*10)/10}BB</span></div><span class="rangecrumbsep">›</span>`
+}
+
+/*
+	「檢視」：回頭看某一步當時的範圍，但不丟掉後面已經走過的線。
+	進入時把整條線（含是否已在翻後）存一份；回到目前＝照存的整條線重播。
+	在檢視中改選動作就是從那裡分岔，存的那份作廢。
+*/
+let gtodeepviewsave=null
+
+function gtodeepview(index){
+	if(!gtodeepviewsave){
+		gtodeepviewsave={ "line":gtodeep.line.slice(), "postflop":gtodeep.postflop }
+	}
+	let fullline=gtodeepviewsave.line
+	gtodeepreset()
+	for(let i=0;i<index&&i<fullline.length;i=i+1){ gtodeepreplay(fullline[i]) }
+	gtoselected=""
+	gtodeeprender()
+	gtorendergrid()
+}
+
+function gtodeepviewreturn(){
+	if(gtodeepviewsave){
+		let saved=gtodeepviewsave
+		gtodeepviewsave=null
+		gtodeepreset()
+		for(let i=0;i<saved.line.length;i=i+1){ gtodeepreplay(saved.line[i]) }
+		gtodeep.postflop=saved.postflop
+	}
+	gtoselected=""
+	gtodeeprender()
+	gtorendergrid()
 }
 
 function gtodeepreset(){
@@ -1841,6 +2659,13 @@ function gtodeepreset(){
 	gtodeep.level=0
 	gtodeep.opener=null
 	gtodeep.threebettor=null
+	gtodeep.fivebettor=null
+	gtodeep.currentsize="1BB"
+	gtodeep.reach={}                          // 各座位走到目前為止的手牌權重（每一步動作頻率連乘）
+	gtodeep.committed={ "SB":0.5, "BB":1 }    // 各座位翻前已投入（BB）
+	gtodeep.offtree=false                     // 打過非標準尺寸後離開預先算好的樹
+	gtodeep.pendingcustom=0
+	gtodeepleavepostflop()
 	gtodeep.aggressor=null
 	gtodeep.queue=[]
 	gtodeep.foldedset={}
@@ -1854,7 +2679,24 @@ function gtodeepreset(){
 function gtodeepapply(action){
 	let actor=gtodeepactor()
 	if(!actor||gtodeep.terminal){ return }
-	gtodeep.line.push({ pos:actor, action:action, level:gtodeep.level })
+	// size：這一步實際投入到的尺寸（加注＝加到多少、跟注＝跟到多少），行動線直接顯示，不用事後推回
+	let entrysize=""
+	if(action=="raise"){ entrysize=gtodeepraisesize(gtodeep.level,actor) }
+	let facingallined=gtodeep.currentsize==gtotext("deepact_allin")   // 這一手之前就已經有人全下
+	let customed=false
+	if(action=="raise"&&gtodeep.pendingcustom>0){
+		customed=true
+		gtodeep.offtree=true
+		entrysize=gtodeep.pendingcustom+"BB"
+		if(gtodeep.pendingcustom>=gtodeepeffstack()*0.6){ entrysize=gtotext("deepact_allin") }
+	}
+	gtodeep.pendingcustom=0
+	if(action=="call"){ entrysize=gtodeep.currentsize }
+	if(action=="limp"){ entrysize="1BB" }
+	gtodeeprecordreach(actor,action)
+	gtodeep.line.push({ pos:actor, action:action, level:gtodeep.level, size:entrysize, custom:customed })
+	if(action=="raise"){ gtodeep.currentsize=entrysize }
+	if(action=="raise"||action=="call"||action=="limp"){ gtodeep.committed[actor]=gtodeepsizenumber(gtodeep.currentsize) }
 	if(gtodeep.level==0){
 		if(action=="raise"){
 			if(gtodeep.limpers.length>0){
@@ -1885,10 +2727,17 @@ function gtodeepapply(action){
 		}else if(action=="call"){
 			gtodeep.callers.push(actor)   // 冷跟/跟注，之後 queue 空且有人跟 → 翻牌
 		}else if(action=="raise"){
-			if(gtodeep.level>=3){
-				// 面對 4bet 再加注＝5bet 全下
+			if(gtodeep.level>=4||facingallined){
+				// 面對全下不能再加注；面對 5bet 再加注＝全下，線到此結束
 				gtodeep.aggressor=actor
 				gtodeep.terminal="allin"
+			}else if(gtodeep.level==3){
+				// TASK-124：面對 4bet 的 5bet（100bb 是 40BB、50bb 是全下）。4bet 以上只剩兩人：回到 4bet 的人決定
+				gtodeep.queue=[gtodeep.aggressor]
+				gtodeep.aggressor=actor
+				gtodeep.fivebettor=actor
+				gtodeep.level=4
+				gtodeep.callers=[]
 			}else{
 				gtodeep.level=gtodeep.level+1
 				if(gtodeep.level==2){ gtodeep.threebettor=actor }
@@ -1902,6 +2751,7 @@ function gtodeepapply(action){
 }
 
 function gtodeepact(action){
+	gtodeepviewsave=null   // 檢視中改選動作＝從這裡分岔
 	gtodeepapply(action)
 	gtoselected=""
 	gtodeeprender()
@@ -1909,10 +2759,23 @@ function gtodeepact(action){
 }
 
 function gtodeepback(){
+	gtodeepviewsave=null
+	gtodeeppostflopviewsave=null
+	// 翻後模式：先退翻後的步驟（含跨街）；退到翻牌起點再按一次，回到翻前終局
+	if(gtodeep.postflop){
+		if(fspath.length||fsstreetstack.length){
+			fswizardback()
+		}else{
+			gtodeepleavepostflop()
+			gtodeeprender()
+			gtorendergrid()
+		}
+		return
+	}
 	if(!gtodeep.line.length){ return }
-	let actions=gtodeep.line.slice(0,-1).map(function(e){ return e.action })
+	let oldline=gtodeep.line.slice(0,-1)
 	gtodeepreset()
-	for(let i=0;i<actions.length;i=i+1){ gtodeepapply(actions[i]) }
+	for(let i=0;i<oldline.length;i=i+1){ gtodeepreplay(oldline[i]) }
 	gtoselected=""
 	gtodeeprender()
 	gtorendergrid()
@@ -1928,6 +2791,8 @@ function gtodeepavailableactions(){
 		}
 		return ["raise","limp","fold"]   // 開池 / 跟注(limp) / 棄牌 —— 跟注一律預設有，範圍由資料決定
 	}
+	// 面對全下（例如 50bb 的 5bet）：只剩跟注 / 棄牌
+	if(gtodeep.currentsize==gtotext("deepact_allin")){ return ["call","fold"] }
 	return ["raise","call","fold"]
 }
 
@@ -1941,21 +2806,32 @@ function gtodeepactionlabel(action,level){
 	return action
 }
 
-// 加注在各層的代表尺寸（只顯示在按鈕上，用來區分開池/3bet/4bet/5bet 而不用不同名詞）
-function gtodeepraisesize(level){
-	if(level==0){ return "2BB" }
-	if(level==1){ return "6BB" }
-	if(level==2){ return "13BB" }
-	return gtotext("deepact_allin")
+// 加注在各層的尺寸。TASK-124：德州撲克與 gtomultisolve.py 同一組數字 ——
+// 開池 2、3bet 有位置 7 / 盲注 9、4bet 18、5bet 40、再往上全下；超過籌碼 60% 直接全下（50bb 的 5bet 就是全下）。
+// 短牌沒有重新求解，維持舊的 2 / 6 / 13 / 全下。
+function gtodeepraisesize(level,pos){
+	if(gtostate.gametype=="SD"){
+		if(level==0){ return "2BB" }
+		if(level==1){ return "6BB" }
+		if(level==2){ return "13BB" }
+		return gtotext("deepact_allin")
+	}
+	if(gtodeep.offtree&&level>=1){ return gtotext("deepact_allin") }   // 離開預先算好的樹後，再加注一律全下
+	let size=0
+	if(level==0){ size=2 }
+	if(level==1){
+		size=7
+		if(pos=="SB"||pos=="BB"){ size=9 }
+	}
+	if(level==2){ size=18 }
+	if(level==3){ size=40 }
+	if(size==0||size>gtodeepprofile()*0.6){ return gtotext("deepact_allin") }
+	return size+"BB"
 }
 
-function gtodeepactioncolor(action){
-	if(action=="fold"){ return "#18181b" }
-	if(action=="call"){ return "#38bdf8" }
-	if(action=="limp"){ return "#38bdf8" }
-	if(action=="check"){ return "#64748b" }
-	if(action=="raise"){ return "#e11d48" }
-	return "#888"
+// 這一層的加注是不是全下（全下之後只剩跟注 / 棄牌）
+function gtodeepraiseallined(level,pos){
+	return gtodeepraisesize(level,pos)==gtotext("deepact_allin")
 }
 
 function gtodeepstatustext(){
@@ -1974,47 +2850,245 @@ function gtodeepstatustext(){
 	return gtotext("deep_facing").replace("{pos}",gtoposlabel(actor)).replace("{opener}",gtoposlabel(gtodeep.aggressor))
 }
 
+// TASK-124：座位卡兼任行動線。第一圈每個座位一張卡；同一人第二次行動（例如 CO 面對 4bet）
+// 不回頭點亮原本那張，而是接在 BB 後面再開一張新卡，讓整條線照時間順序往右延伸。
 function gtodeeprenderstrip(){
-	let linemap={}
+	let firstmap={}
+	let firstindex={}
+	let laterlist=[]
 	for(let i=0;i<gtodeep.line.length;i=i+1){
-		linemap[gtodeep.line[i].pos]=gtodeep.line[i]
+		let entry=gtodeep.line[i]
+		if(firstmap[entry.pos]){
+			laterlist.push(i)
+		}else{
+			firstmap[entry.pos]=entry
+			firstindex[entry.pos]=i
+		}
 	}
 	let curactor=gtodeepactor()
+	let actingagained=!gtodeep.terminal&&curactor&&firstmap[curactor]
 	let html=""
+	// 檢視中：存起來的整條線裡、目前還沒走到的那些動作（index → true 表示已經畫在座位上）
+	let ghostused={}
 	for(let i=0;i<gtoseats.length;i=i+1){
 		let seat=gtoseats[i]
 		let state="pending"
-		let actiontext=""
-		if(!gtodeep.terminal&&seat==curactor){
-			// 目前行動者永遠標「行動中」——即使之前已行動過（例如開池者又要面對 3bet）
+		let actiontext="—"
+		let ghostindex=-1
+		if(!firstmap[seat]&&gtodeepviewsave&&seat!=curactor){
+			for(let k=gtodeep.line.length;k<gtodeepviewsave.line.length&&ghostindex<0;k=k+1){
+				if(gtodeepviewsave.line[k].pos==seat){ ghostindex=k }
+			}
+		}
+		if(ghostindex>=0){
+			ghostused[ghostindex]=true
+			let entry=gtodeepviewsave.line[ghostindex]
+			html=html+`
+				<div class="gtoseatwrap">
+					<div class="gtoseat gtoseat-${entry.action} gtoseat-ghost">
+						<div class="gtoseatpos">${gtoposlabel(seat)}</div>
+						<div class="gtoseatact">${gtodeepentrytext(entry)}</div>
+					</div>
+					<input type="button" class="gtoseatview" data-gtoview="${ghostindex}" value="${gtotext("deep_view")}">
+				</div>
+			`
+			continue
+		}
+		if(firstmap[seat]){
+			state=firstmap[seat].action
+			actiontext=gtodeepentrytext(firstmap[seat])
+		}else if(!gtodeep.terminal&&seat==curactor){
 			state="act"
 			actiontext=gtotext("tree_toact")
-		}else if(linemap[seat]){
-			state=linemap[seat].action
-			actiontext=gtodeepactionlabel(linemap[seat].action,linemap[seat].level)
-		}else{
-			actiontext=gtotext("tree_pending")
+			if(gtodeepviewsave){ actiontext=gtotext("deep_viewnow") }
 		}
 		let herobadge=seat==gtostate.position?`<span class="gtoseathero">${gtotext("tree_hero")}</span>`:""
 		html=html+`
-			<div class="gtoseat gtoseat-${state} cursor-pointer" data-gtoseatjump="${i}" title="${gtotext("tree_jumphint")}">
-				<div class="gtoseatpos">${gtoposlabel(seat)}${herobadge}</div>
-				<div class="gtoseatact">${actiontext}</div>
+			<div class="gtoseatwrap">
+				<div class="gtoseat gtoseat-${state}${firstmap[seat]&&firstmap[seat].custom?" gtoseat-custom":""} cursor-pointer" data-gtoseatjump="${i}" title="${gtotext("tree_jumphint")}">
+					<div class="gtoseatpos">${gtoposlabel(seat)}${herobadge}</div>
+					<div class="gtoseatact">${actiontext}</div>
+				</div>
+				${firstmap[seat]?`<input type="button" class="gtoseatview" data-gtoview="${firstindex[seat]}" value="${gtotext("deep_view")}">`:""}
 			</div>
 		`
 	}
+	// 第二圈以後的動作：依時間順序接在後面；點一下回到那一步重新決定
+	for(let i=0;i<laterlist.length;i=i+1){
+		let entry=gtodeep.line[laterlist[i]]
+		let herobadge=entry.pos==gtostate.position?`<span class="gtoseathero">${gtotext("tree_hero")}</span>`:""
+		html=html+`
+			<div class="gtoseatwrap">
+				<div class="gtoseat gtoseat-${entry.action}${entry.custom?" gtoseat-custom":""} cursor-pointer" data-gtolinejump="${laterlist[i]}">
+					<div class="gtoseatpos">${gtoposlabel(entry.pos)}${herobadge}</div>
+					<div class="gtoseatact">${gtodeepentrytext(entry)}</div>
+				</div>
+				<input type="button" class="gtoseatview" data-gtoview="${laterlist[i]}" value="${gtotext("deep_view")}">
+			</div>
+		`
+	}
+	if(actingagained){
+		let herobadge=curactor==gtostate.position?`<span class="gtoseathero">${gtotext("tree_hero")}</span>`:""
+		html=html+`
+			<div class="gtoseat gtoseat-act">
+				<div class="gtoseatpos">${gtoposlabel(curactor)}${herobadge}</div>
+				<div class="gtoseatact">${gtotext("tree_toact")}</div>
+			</div>
+		`
+	}
+	// 已經行動過、但這輪還要再回應的人（例如 BTN 4bet 後的 CO）：不等前面的人決定，先接在後面標「待行動」
+	if(!gtodeep.terminal&&gtodeep.level>=1){
+		for(let i=0;i<gtodeep.queue.length;i=i+1){
+			let seat=gtodeep.queue[i]
+			if(seat!=curactor&&firstmap[seat]){
+				let herobadge=seat==gtostate.position?`<span class="gtoseathero">${gtotext("tree_hero")}</span>`:""
+				html=html+`
+					<div class="gtoseat gtoseat-pending cursor-pointer" data-gtopendingjump="${seat}" title="${gtotext("tree_jumphint")}">
+						<div class="gtoseatpos">${gtoposlabel(seat)}${herobadge}</div>
+						<div class="gtoseatact">—</div>
+					</div>
+				`
+			}
+		}
+	}
+	// 檢視中：後面原本走過的動作淡淡地接著，提醒還在；按「回到目前」整條還原
+	if(gtodeepviewsave){
+		// 目前檢視的那一步本身（行動中的人原本選了什麼）不再重複畫；其餘沒畫在座位上的依序接在後面
+		for(let k=gtodeep.line.length+1;k<gtodeepviewsave.line.length;k=k+1){
+			if(!ghostused[k]){
+				let entry=gtodeepviewsave.line[k]
+				html=html+`
+					<div class="gtoseatwrap">
+						<div class="gtoseat gtoseat-${entry.action} gtoseat-ghost">
+							<div class="gtoseatpos">${gtoposlabel(entry.pos)}</div>
+							<div class="gtoseatact">${gtodeepentrytext(entry)}</div>
+						</div>
+						<input type="button" class="gtoseatview" data-gtoview="${k}" value="${gtotext("deep_view")}">
+					</div>
+				`
+			}
+		}
+		// 已經走到翻後的話，翻後整段也淡淡地留著（回到目前時一起還原）
+		if(gtodeepviewsave.postflop&&fsstate.data){
+			let postflophtml=""
+			for(let k=0;k<fsstreetstack.length;k=k+1){
+				let item=fsstreetstack[k]
+				postflophtml=postflophtml+gtodeepstreetnode(item.data.board,item.data.pot,false)+gtodeeppostflopcards(item.path,true,"")
+			}
+			// 目前這條街的翻後卡片照樣帶「檢視」：按了先回到翻後，再檢視那一步
+			let ghostpath=fspath
+			if(gtodeeppostflopviewsave){ ghostpath=gtodeeppostflopviewsave.path }
+			postflophtml=postflophtml+gtodeepstreetnode(fsstate.data.board,fsstate.data.pot,false)
+			for(let k=0;k<ghostpath.length;k=k+1){
+				postflophtml=postflophtml+gtodeeppostflopcard(ghostpath[k],"",k).replace("data-gtopostflopview=","data-gtoghostpostflopview=")
+			}
+			html=html+`<div class="rangeghostrun">${postflophtml}</div>`
+		}
+	}
+	// 翻前走到翻牌：接 Flop 節點；已經在翻後時，依街別接上每條街的牌面與動作
+	if(gtodeep.terminal=="flop"&&gtostate.gametype=="HE"&&!gtodeepviewsave){
+		if(gtodeep.postflop&&fsstate.data){
+			for(let i=0;i<fsstreetstack.length;i=i+1){
+				let item=fsstreetstack[i]
+				html=html+gtodeepstreetnode(item.data.board,item.data.pot,i==0)
+				html=html+gtodeeppostflopcards(item.path,true,"")
+			}
+			html=html+gtodeepstreetnode(fsstate.data.board,fsstate.data.pot,fsstreetstack.length==0)
+			html=html+gtodeeppostflopcards(fspath,fsstate.terminal,fsstate.node,true)
+		}else{
+			if(gtodeepboard.length!=3){ gtodeepboard=gtodeeprandomboard() }
+			html=html+gtodeepstreetnode(gtodeepboard,gtodeeppot(),true)
+		}
+	}
 	innerhtml("#gtotreestrip",html,false)
+	let flopnode=domgetid("gtodeepflopnode")
+	if(flopnode){
+		flopnode.addEventListener("click",function(){
+			fsshowcardpicker(gtotext("deep_flopcardtitle"),gtodeepboard,3,function(list){
+				if(list.length==3){
+					gtodeepboard=list
+					if(gtodeep.postflop){
+						fswizardfullreset()
+						gtodeepstartpostflop()
+					}else{
+						gtodeeprenderstrip()
+					}
+				}
+			})
+		})
+	}
 	let seats=document.querySelectorAll("#gtotreestrip [data-gtoseatjump]")
 	for(let i=0;i<seats.length;i=i+1){
 		seats[i].addEventListener("click",function(){ gtodeepjumpto(Number(this.getAttribute("data-gtoseatjump"))) })
 	}
+	let postflopviewbuttons=document.querySelectorAll("#gtotreestrip [data-gtopostflopview]")
+	for(let i=0;i<postflopviewbuttons.length;i=i+1){
+		postflopviewbuttons[i].addEventListener("click",function(){ gtodeeppostflopview(Number(this.getAttribute("data-gtopostflopview"))) })
+	}
+	let ghostpostflopbuttons=document.querySelectorAll("#gtotreestrip [data-gtoghostpostflopview]")
+	for(let i=0;i<ghostpostflopbuttons.length;i=i+1){
+		ghostpostflopbuttons[i].addEventListener("click",function(){
+			let index=Number(this.getAttribute("data-gtoghostpostflopview"))
+			gtodeepviewreturn()
+			gtodeeppostflopview(index)
+		})
+	}
+	let viewbuttons=document.querySelectorAll("#gtotreestrip [data-gtoview]")
+	for(let i=0;i<viewbuttons.length;i=i+1){
+		viewbuttons[i].addEventListener("click",function(event){
+			event.stopPropagation()   // 不要同時觸發卡片本身的「跳到這裡重新決定」
+			gtodeepview(Number(this.getAttribute("data-gtoview")))
+		})
+	}
+	// 點「待行動」的座位：中間還沒決定的人全部蓋牌，直接輪到他
+	let pendingcards=document.querySelectorAll("#gtotreestrip [data-gtopendingjump]")
+	for(let i=0;i<pendingcards.length;i=i+1){
+		pendingcards[i].addEventListener("click",function(){
+			let target=this.getAttribute("data-gtopendingjump")
+			gtodeepviewsave=null
+			for(let k=0;k<gtoseats.length*2;k=k+1){
+				if(gtodeep.terminal||gtodeepactor()==target){ break }
+				gtodeepapply("fold")
+			}
+			gtoselected=""
+			gtodeeprender()
+			gtorendergrid()
+		})
+	}
+	let latercards=document.querySelectorAll("#gtotreestrip [data-gtolinejump]")
+	for(let i=0;i<latercards.length;i=i+1){
+		latercards[i].addEventListener("click",function(){
+			// 回到這一步之前：重播前面的動作，這張卡的人重新變成行動中
+			gtodeepviewsave=null
+			let oldline=gtodeep.line.slice(0,Number(this.getAttribute("data-gtolinejump")))
+			gtodeepreset()
+			for(let k=0;k<oldline.length;k=k+1){
+				gtodeepreplay(oldline[k])
+			}
+			gtoselected=""
+			gtodeeprender()
+			gtorendergrid()
+		})
+	}
+	// 線變長時捲到最右邊，讓目前行動者在畫面內
+	let strip=domgetid("gtotreestrip")
+	strip.scrollLeft=strip.scrollWidth
 }
 
 // 點座位快速跳位（深碼樹，開池前）：把該座位之前的每個人設為蓋牌，讓該座位成為開池者。
 function gtodeepjumpto(idx){
+	gtodeepviewsave=null
+	// TASK-124：保留已做過的動作（例如 UTG 加注），只把中間還沒行動的人補蓋牌
+	let oldline=gtodeep.line.slice()
+	let target=gtoseats[idx]
 	gtodeepreset()
-	for(let i=0;i<idx;i=i+1){
-		if(gtodeep.terminal||gtodeep.level!=0){ break }
+	for(let i=0;i<oldline.length;i=i+1){
+		let actor=gtodeepactor()
+		if(gtodeep.terminal||actor==target||actor!=oldline[i].pos){ break }
+		gtodeepreplay(oldline[i])
+	}
+	for(let i=0;i<gtoseats.length*2;i=i+1){
+		if(gtodeep.terminal||gtodeepactor()==target){ break }
 		gtodeepapply("fold")
 	}
 	gtoselected=""
@@ -2022,38 +3096,64 @@ function gtodeepjumpto(idx){
 	gtorendergrid()
 }
 
-function gtodeeprenderline(){
-	if(!gtodeep.line.length){
-		innerhtml("#gtotreeline",`<span class="gtolinetag gtolinetag-empty">${gtotext("tree_linestart")}</span>`,false)
-		return
+// TASK-124：座位卡第二行的動作文字（Raise 2BB / Call 2BB / Fold）。
+// 動作名用撲克通用英文，不進翻譯表；尺寸依當時的加注層級推回。
+function gtodeepentrytext(entry){
+	const CRUMBNAME={ "fold":"Fold", "call":"Call", "limp":"Limp", "check":"Check", "raise":"Raise" }
+	let text=CRUMBNAME[entry.action]||entry.action
+	if(entry.action=="raise"&&entry.size==gtotext("deepact_allin")){
+		return "All-in"
 	}
-	let html=""
-	for(let i=0;i<gtodeep.line.length;i=i+1){
-		let e=gtodeep.line[i]
-		html=html+`<span class="gtolinetag gtolinetag-${e.action}">${gtoposlabel(e.pos)} ${gtodeepactionlabel(e.action,e.level)}</span>`
+	if(entry.size&&entry.size!=gtotext("deepact_allin")){
+		text=text+" "+entry.size
 	}
-	innerhtml("#gtotreeline",html,false)
+	return text
 }
 
 function gtodeeprenderactions(){
 	let actions=gtodeepavailableactions()
-	let stats=gtogenericactionstats(gtodeepactorspot())
 	let html=""
 	for(let i=0;i<actions.length;i=i+1){
 		let a=actions[i]
-		let combos=stats.totals[a]||0
-		let pct=stats.totalcombos>0?Math.round(combos/stats.totalcombos*1000)/10:0
 		// 按鈕上：加注顯示尺寸（加注 2BB/6BB/…），用來區分各層而不用不同名詞
-		let tilelabel=a=="raise"?(gtodeepactionlabel(a,gtodeep.level)+" "+gtodeepraisesize(gtodeep.level)):gtodeepactionlabel(a,gtodeep.level)
+		let tilelabel=a=="raise"?(gtodeepactionlabel(a,gtodeep.level)+" "+gtodeepraisesize(gtodeep.level,gtodeepactor())):gtodeepactionlabel(a,gtodeep.level)
 		html=html+`
-			<div class="min-w-[120px] flex-1 cursor-pointer rounded-2xl p-3 transition hover:brightness-110" style="background:${gtodeepactioncolor(a)}" data-gtodeepact="${a}">
-				<div class="text-sm font-bold text-white">${tilelabel}</div>
-				<div class="mt-1 text-2xl font-extrabold text-white">${pct}%</div>
-				<div class="text-xs text-white/80">${Math.round(combos*10)/10} combos</div>
+			<div class="rangeactiontile rangeactiontile-${a}" data-gtoactionkey="${a}" data-gtodeepact="${a}" role="button" tabindex="0">
+				<span class="rangeactionname">${tilelabel}</span>
 			</div>
 		`
 	}
-	if(gtodeep.terminal=="flop"||gtodeep.terminal=="limpflop"){
+	if(actions.indexOf("raise")>=0&&gtostate.gametype=="HE"){
+		html=html+`
+			<div class="rangecustomraise">
+				<input type="number" class="rangecustominput" id="gtodeepcustomsize" min="1" max="${gtodeepeffstack()}" step="0.5" placeholder="${gtotext("deep_customplaceholder")}" aria-label="${gtotext("deep_customplaceholder")}">
+				<input type="button" class="gtotreectl" id="gtodeepcustomgo" value="${gtotext("deep_customgo")}">
+			</div>
+		`
+	}
+	if(gtodeep.offtree&&!gtodeep.terminal&&gtodeep.level>=1){
+		html=html+`
+			<label class="rangevillainwidth">
+				<span>${gtotext("deep_villainwidth").replace("{pos}",gtoposlabel(gtodeep.aggressor))}</span>
+				<select id="gtodeepvillainwidth">
+					<option value="0">${gtotext("deep_villainwidthauto")}</option>
+					<option value="3">3%</option>
+					<option value="5">5%</option>
+					<option value="8">8%</option>
+					<option value="12">12%</option>
+					<option value="18">18%</option>
+					<option value="25">25%</option>
+					<option value="35">35%</option>
+					<option value="50">50%</option>
+					<option value="100">100%</option>
+				</select>
+			</label>
+		`
+	}
+	if(gtodeepviewsave){
+		html=html+`<input type="button" class="gtotreebtn" id="gtodeepviewreturn" value="${gtotext("deep_viewreturn")}">`
+	}
+	if((gtodeep.terminal=="flop"||gtodeep.terminal=="limpflop")&&!gtodeepviewsave){
 		html=html+`<input type="button" class="gtotreebtn" id="gtodeepgotoflop" value="${gtotext("deep_gotoflop")}">`
 	}
 	innerhtml("#gtotreeactions",html,false)
@@ -2061,23 +3161,63 @@ function gtodeeprenderactions(){
 	for(let i=0;i<acts.length;i=i+1){
 		acts[i].addEventListener("click",function(){ gtodeepact(this.getAttribute("data-gtodeepact")) })
 	}
+	let viewreturn=domgetid("gtodeepviewreturn")
+	if(viewreturn){ viewreturn.addEventListener("click",function(){ gtodeepviewreturn() }) }
+	let customgo=domgetid("gtodeepcustomgo")
+	if(customgo){
+		customgo.addEventListener("click",function(){ gtodeepcustomraise() })
+		domgetid("gtodeepcustomsize").addEventListener("keydown",function(event){
+			if(event.key=="Enter"){ gtodeepcustomraise() }
+		})
+	}
+	let widthselect=domgetid("gtodeepvillainwidth")
+	if(widthselect){
+		widthselect.value=String(gtodeepvillainwidth)
+		widthselect.addEventListener("change",function(){
+			gtodeepvillainwidth=Number(this.value)
+			gtodeeprender()
+			gtorendergrid()
+		})
+	}
 	let goflop=domgetid("gtodeepgotoflop")
 	if(goflop){
 		goflop.addEventListener("click",function(){
-			gtostreet="flop"
-			gtostreetapply()
-			gtosavestate()
+			if(gtostate.gametype=="HE"&&gtodeep.terminal=="flop"){
+				gtodeepstartpostflop()   // TASK-124 A 案：翻後接在同一條線，就地求解
+			}else{
+				gtostreet="flop"
+				gtostreetapply()
+				gtosavestate()
+			}
 		})
 	}
 }
 
 function gtodeeprender(){
-	innertext("#gtotreestatus",gtodeepstatustext(),false)
+	if(gtodeepviewsave){
+		innertext("#gtotreestatus",gtotext("deep_viewing")+" "+gtodeepstatustext(),false)
+		gtodeeprenderstrip()
+		gtodeeprenderactions()
+		gtorenderauditcontext()
+		gtorenderscenariobar()
+		return
+	}
+	if(gtodeep.postflop){
+		let statustext=gtodeeppostflopstatus()
+		if(gtodeeppostflopviewsave){ statustext=gtotext("deep_viewing")+" "+statustext }
+		innertext("#gtotreestatus",statustext,false)
+		gtodeeprenderstrip()
+		gtodeeppostflopactions()
+		return
+	}
+	innertext("#gtotreestatus",(gtodeepstatustext()+" "+gtodeepcustomnote()).trim(),false)
 	gtotreesethint()
 	gtoperseatrender()
 	gtodeeprenderstrip()
-	gtodeeprenderline()
+	innerhtml("#gtotreeline","",false)   // 深碼樹的動作歷程已併進座位卡，這一列只給 push/fold 對戰樹用
 	gtodeeprenderactions()
+	gtorenderauditcontext()
+	gtorenderscenariobar()   // TASK-124：資料等級（參考／求解）會隨加注層級變，行動線每一步都要重繪
 }
 
 // 重繪目前作用中的對戰樹（每座位籌碼列的輸入／開關改動時用，依情境走 PFTREE 或 DEEPTREE）
@@ -2131,7 +3271,6 @@ const GTOCHIPGROUP=[
 	{ key:"gametype",rowlist:["gtorowgametype","gtorowstructure"] },
 	{ key:"more",rowlist:["gtoanterow","gtorowpos"] }
 ]
-let gtoopengroup=""
 
 function gtochipvalue(key){
 	if(key=="tabletype"){ return gtonplayers()+gtotext("playersuffix") }
@@ -2149,6 +3288,8 @@ function gtochipvalue(key){
 function gtodatagrade(){
 	if(gtostate.structure=="FL"){ return "ref" }
 	if(gtostate.spot=="PFTREE"||gtostate.spot=="PUSHFOLD"){ return "solved" }
+	// TASK-124：深碼面對開池之後（3bet / 4bet / 5bet）改由 gtodeepsolve.py 求解；開池本身仍是外插參考
+	if(gtostate.spot=="DEEPTREE"&&gtostate.gametype=="HE"&&gtodeep.level>=1){ return "solved" }
 	return "ref"
 }
 
@@ -2158,44 +3299,32 @@ function gtorenderscenariobar(){
 	let html=""
 	for(let i=0;i<GTOCHIPGROUP.length;i=i+1){
 		let group=GTOCHIPGROUP[i]
-		let opencls=(gtoopengroup==group.key)?" gtoscenariochipopen":""
-		if(group.key=="more"){
-			html=html+`<button type="button" class="gtoscenariochip gtoscenariochipmore${opencls}" data-gtochip="more">${gtotext("chipmore")}</button>`
-		}else{
-			html=html+`<button type="button" class="gtoscenariochip${opencls}" data-gtochip="${group.key}"><span class="gtoscenariochipkey">${gtotext("chip_"+group.key)}</span>${gtochipvalue(group.key)}</button>`
+		// TASK-124：設定改由燈箱負責，這裡只剩純文字摘要，不再是按鈕
+		if(group.key!="more"){
+			html=html+`<span class="rangecontextitem"><span class="rangecontextkey">${gtotext("chip_"+group.key)}</span>${gtochipvalue(group.key)}</span>`
 		}
 	}
 	let grade=gtodatagrade()
 	html=html+`<span class="gtodatagrade gtodatagrade${grade=="solved"?"solved":"ref"}">${gtotext(grade=="solved"?"grade_solved":"grade_ref")}</span>`
 	innerhtml("#gtoscenariobar",html,false)
-	let chips=host.querySelectorAll("[data-gtochip]")
-	for(let i=0;i<chips.length;i=i+1){
-		chips[i].addEventListener("click",function(){
-			let key=this.getAttribute("data-gtochip")
-			gtoopengroup=(gtoopengroup==key)?"":key
-			gtoapplychipgroup()
-			gtorenderscenariobar()
-		})
-	}
 	gtoapplychipgroup()
+	gtorenderauditcontext()
 }
 
 function gtoapplychipgroup(){
 	let grid=domgetid("gtocontrolgrid")
 	if(!grid){ return }
-	let anyopen=false
+	// TASK-124：控制列搬進燈箱後一次全部攤開，不再一組一組收合
 	for(let i=0;i<GTOCHIPGROUP.length;i=i+1){
 		let group=GTOCHIPGROUP[i]
-		let show=(gtoopengroup==group.key)
 		for(let j=0;j<group.rowlist.length;j=j+1){
 			let row=domgetid(group.rowlist[j])
-			if(row){ row.style.display=show?"":"none" }
+			if(row){ row.style.display="" }
 		}
-		if(show){ anyopen=true }
 	}
 	// Ante 那一排本來就有自己的顯示條件（只在 HE 且 push/fold 才適用），不能被這裡覆蓋
 	gtoapplyanterowvisible()
-	grid.className=anyopen?"gtocontrolgrid gtocontrolopen":"gtocontrolgrid gtocontrolcollapsed"
+	grid.className="gtocontrolgrid gtocontrolopen"
 }
 
 function gtoapplyanterowvisible(){
@@ -2259,8 +3388,13 @@ function gtoinit(){
 	// 控制列：下注結構（NL/PL/FL）＋遊戲類型（德州撲克 / 短牌）
 	gtorenderoption("#gtostructure",GTOOPTIONS.structure,"structure",gtostructurelabel)
 	gtorenderoption("#gtogametype",GTOOPTIONS.gametype,"gametype",gtogamelabel)
+	gtorenderoption("#gtorangeversion",["gto","simple"],"rangeversion",function(v){ return gtotext("rangeversion_"+v) })
 	gtoloadstate()   // 先還原上次的設定（localStorage）
 	gtoapplyquery()  // 再讓網址 query 覆蓋、並驗證所有值合法
+	// TASK-124：網址帶了設定（分享連結）就直接寫回 localStorage，之後重整也是這組
+	if(location.search){
+		gtosavestate()
+	}
 	gtosyncranks()   // 先依遊戲類型定好點數（可能被 query 帶成 SD）
 	gtorenderoption("#gtospot",gtoavailablespots(),"spot",function(v){ return gtospotlabel(v) })
 	gtosyncseats()
@@ -2273,7 +3407,6 @@ function gtoinit(){
 	let perseatchk=domgetid("gtoperseat")
 	if(perseatchk){ perseatchk.checked=gtoperseat }   // 還原每座位籌碼開關的勾選狀態
 	gtoapplylanguage()
-	gtorendermeta()
 	gtosyncoptionactive()
 	gtotreereset()
 	gtodeepreset()
@@ -2289,12 +3422,67 @@ function gtoinit(){
 	}
 }
 
+// TASK-124：情境設定燈箱的開關（設定鈕、情境 chip 都會呼叫）
+function gtosettingmodalopen(opened){
+	let modal=domgetid("gtosettingmodal")
+	if(modal){
+		modal.hidden=!opened
+		document.body.classList.toggle("rangemodalopened",opened)
+		if(opened){
+			let close=domgetid("gtosettingclose")
+			if(close){ close.focus() }
+		}else{
+			let open=domgetid("gtosettingopen")
+			if(open){ open.focus() }
+		}
+	}
+}
+
 function gtobindtreecontrols(){
+	let settingopen=domgetid("gtosettingopen")
+	if(settingopen){
+		settingopen.addEventListener("click",function(){ gtosettingmodalopen(true) })
+	}
+	// TASK-124：複製設定連結 —— 把目前情境組成 query 接在網址後面，開啟時 gtoapplyquery() 會覆蓋 localStorage
+	let settingcopy=domgetid("gtosettingcopy")
+	if(settingcopy){
+		settingcopy.addEventListener("click",function(){
+			const KEYLIST=["gametype","structure","tabletype","spot","stackbb","position","antemode","anteratio","rangeversion"]
+			let params=new URLSearchParams()
+			for(let i=0;i<KEYLIST.length;i=i+1){
+				params.set(KEYLIST[i],String(gtostate[KEYLIST[i]]))
+			}
+			let link=location.origin+location.pathname+"?"+params.toString()
+			if(navigator.clipboard&&navigator.clipboard.writeText){
+				navigator.clipboard.writeText(link).then(function(){
+					pttoast(ptcommontext("copied","已複製到剪貼簿"),"success")
+				}).catch(function(){
+					pttoast(ptcommontext("copyfailed","複製失敗，請手動選取"),"warning")
+				})
+			}else{
+				pttoast(ptcommontext("copyfailed","複製失敗，請手動選取"),"warning")
+			}
+		})
+	}
+	let settingclose=domgetid("gtosettingclose")
+	if(settingclose){
+		settingclose.addEventListener("click",function(){ gtosettingmodalopen(false) })
+	}
+	let settingmodal=domgetid("gtosettingmodal")
+	if(settingmodal){
+		settingmodal.addEventListener("click",function(event){
+			if(event.target==settingmodal){ gtosettingmodalopen(false) }
+		})
+		document.addEventListener("keydown",function(event){
+			if(event.key=="Escape"&&!settingmodal.hidden){ gtosettingmodalopen(false) }
+		})
+	}
 	let reset=domgetid("gtotreereset")
 	if(reset){
 		reset.addEventListener("click",function(){
 			gtoselected=""
 			if(gtostate.spot=="DEEPTREE"){
+				gtodeepviewsave=null
 				gtodeepreset()
 				gtodeeprender()
 			}else{

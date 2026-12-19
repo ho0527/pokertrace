@@ -998,7 +998,7 @@ function rendersessiontablelist(){
 	let end=Math.min(rows.length,start+sessiontablepagesize)
 	let html=""
 	for(let i=start;i<end;i=i+1){
-		let tableurl=`table.html?id=${rows[i]["id"]}`
+		let tableurl=`table.html?id=${rows[i]["id"]}&sessionid=${sessionid}`
 		let closed=rows[i]["closedtime"]?true:false
 		let closedbadge=""
 		if(closed){
@@ -1021,7 +1021,7 @@ function rendersessiontablelist(){
 						tablelinked||!canviewsessionsettings(currentsession)?`
 							${managehtml||"-"}${managehtml?"":`<a href="${tableurl}" class="rowlink absolute inset-0 z-10"></a>`}
 						`:`
-							<a href="edittable.html?id=${rows[i]["id"]}" class="text-blue-400 hover:underline">${sessionpagetext("tpledit","編輯")}</a>
+							<a href="edittable.html?id=${rows[i]["id"]}&sessionid=${sessionid}" class="text-blue-400 hover:underline">${sessionpagetext("tpledit","編輯")}</a>
 							<input type="button" class="text-red-400 hover:underline deletetable" data-id="${rows[i]["id"]}" value="${sessionpagetext("tpldelete","刪除")}">
 							${managehtml}
 						`
@@ -2202,7 +2202,7 @@ function rendersessionpayout(){
 			}
 			let reentryhtml=""
 			if(buytags.length>0){
-				reentryhtml=`<div class="text-xs text-amber-400">(${buytags.join(" ")})</div>`
+				reentryhtml=`<div class="text-xs text-amber-400 shrink-0">(${buytags.join(" ")})</div>`
 			}
 			html=html+`
 				<tr class="border-b border-zinc-700 ${activeed?"":"bg-zinc-900/30"}">
@@ -2211,12 +2211,14 @@ function rendersessionpayout(){
 							${playeravatarhtml(item,"w-9 h-9")}
                             <div class="ptusernoteidentity">
                                 <div class="ptusernotename">
-                                    <div class="font-semibold truncate">${safehtml(item["playername"]||"-")}</div>
+                                    <div class="flex items-center gap-2">
+                                        <div class="font-semibold truncate min-w-0">${safehtml(item["playername"]||"-")}</div>
+                                        ${reentryhtml}
+                                    </div>
                                     <div class="text-xs text-zinc-500">${safehtml(item["playerplayerid"]||"")}</div>
                                 </div>
                                 ${ptusernotehtml(item["userid"],item["playername"])}
 							</div>
-							${reentryhtml}
 						</div>
 					</td>
 					<td class="py-2 px-2 text-zinc-300">${safehtml(sessionplayerseattext(item))}</td>
@@ -2297,6 +2299,17 @@ window.addEventListener("resize",function(){
 })
 
 function loadsessiondata(silent){
+    const SERIESID=getget("seriesid")
+    let fallback="sessionlist.html"
+    if(ptresourceid(SERIESID)){
+        fallback="series.html?id="+SERIESID
+    }
+    if(!ptresourceid(sessionid)){
+        if(weblsget(WEBLSNAME+"signin")){
+            ptresourceback("ERROR_session_not_found",fallback)
+        }
+        return
+    }
     if(sessionrefreshloadinged){
         return
     }
@@ -2314,6 +2327,7 @@ function loadsessiondata(silent){
 		sessiontimerstaleed=true
 		let row=data["data"]
 		currentsession=row
+		ptshowresourceback()
 		updatesessiontabs()
 		// 與列表頁 sessionlist.js 的 getwinprice 演算一致: 扣買入 + 重入 + 重買 + 增購成本
 		let buyintotal=(row["buyin"]||0)+(row["buyinfee"]||0)
@@ -2454,10 +2468,8 @@ function loadsessiondata(silent){
 	}else{
         sessionrefreshloadinged=false
         sessionbackgrounded=false
-        if(!silent){
-		// silent=true 為背景自動更新, 查詢失敗時本輪靜默略過, 不 toast 也不強制跳轉離開頁面
-		pttoast(sessionpagetext("sessionnotfound","查無指定場次"),"error")
-		href("sessionlist.html")
+        if(!ptresourceback(data["data"],fallback)&&!silent){
+            pttoast(data["data"]||sessionpagetext("sessionnotfound","查無指定場次"),"error")
         }
 	}
 },null,[
@@ -2624,7 +2636,7 @@ function renderactionarea(row,timerloaded){
 	// 不是 scan.html（那是工作人員掃別人的，玩家用不到也不該用）。
 	let mycheckinhtml=""
 	if(row["myregistration"]&&row["myregistration"]["id"]){
-		mycheckinhtml=`<a href="checkin.html?sessionid=${safehtml(sessionid)}&r=${safehtml(row["myregistration"]["id"])}" class="bg-amber-600 hover:bg-amber-700 px-4 py-2 rounded text-sm font-semibold">${sessionpagetext("tplmycheckin","我的報到核對")}</a>`
+		mycheckinhtml=`<a href="checkin.html?sessionid=${safehtml(sessionid)}&r=${safehtml(row["myregistration"]["id"])}&from=session" class="bg-amber-600 hover:bg-amber-700 px-4 py-2 rounded text-sm font-semibold">${sessionpagetext("tplmycheckin","我的報到核對")}</a>`
 	}
 	let reentryed=false
 	if(mystatus=="confirmed"&&row["myregistration"]&&row["myregistration"]["timerstatus"]=="eliminated"&&(int(row["reentrycount"]||0)<=0||int(row["myregistration"]["reentrycount"]||0)<int(row["reentrycount"]||0))){
@@ -3012,7 +3024,7 @@ function rendersettinggame(){
 			</div>
 			<div id="chiprows" class="space-y-2">${chiphtml}</div>
 		</div>
-		<div class="text-right mt-4"><input type="button" id="savesettinggame" class="bg-emerald-600 hover:bg-emerald-700 px-4 py-2 rounded" value="${sessionpagetext("tplsavegamesetting","儲存牌局設定")}"></div>
+		<div class="text-right mt-4"><input type="button" class="bg-emerald-600 hover:bg-emerald-700 px-4 py-2 rounded" data-entersubmit="true" id="savesettinggame" value="${sessionpagetext("tplsavegamesetting","儲存牌局設定")}"></div>
 	`,false)
 	onclick("#addchiprow",function(element,event){
 		domgetid("chiprows").insertAdjacentHTML("beforeend",chiprowhtml())
@@ -3034,6 +3046,20 @@ function rendersettinggame(){
 		pttoast(sessionpagetext("importedprefix","已匯入 ")+(set["name"]||sessionpagetext("chipsetdefault","籌碼組合")),"success")
 	})
 	bindchipremove()
+	// 再入通常跟買入同價：改買入時，若再入欄位還跟買入的舊值相同，就一起帶過去；
+	// 使用者已經把再入改成不同的值時不動它
+	let reentrysynclist=[["setbuyin","setreentrybuyin"],["setbuyinfee","setreentryfee"],["setchip","setreentrychip"]]
+	for(let i=0;i<reentrysynclist.length;i=i+1){
+		let source=domgetid(reentrysynclist[i][0])
+		let target=domgetid(reentrysynclist[i][1])
+		source.dataset.previousvalue=source.value
+		source.addEventListener("input",function(event){
+			if(target.value==source.dataset.previousvalue){
+				target.value=source.value
+			}
+			source.dataset.previousvalue=source.value
+		})
+	}
 	onclick("#savesettinggame",function(element,event){
 		let antemode=document.querySelector("input[name='setantemode']:checked").value
 		savesettings(element,{

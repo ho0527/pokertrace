@@ -5,7 +5,7 @@ let tdaglossaryview=weblsget(WEBLSNAME+"tdarules2026glossaryview")||"table"
 let tdanotesview=weblsget(WEBLSNAME+"tdarules2026notesview")||"table"
 
 const TDAPDF={
-	"zhtw": "tdazhtw2026.pdf?v=20261109fix",
+	"zhtw": "tdazhtw2026.pdf?v=20261219fix",
 	"en": "tdaen2026.pdf?v=20261103v11red"
 }
 
@@ -90,7 +90,7 @@ const TDAITEMLIST=[
         "titlezh": "玩家職責",
         "titleen": "Player Responsibilities",
         "bodyzh": [
-            "玩家應核實註冊資料和座位分配，在實質行動(SA(参見§(規則符號，下同)38))之前確認自己拿到了正確數量的牌，保護好自己的手牌，明確自己的意圖，注意行動，使用正確的術語和手勢依序行動，捍衛自己的行動權利，保持手牌可見且籌碼正確堆放，在有活牌時留在牌桌(table)上，攤牌時正確攤開所有手牌，如果發現錯誤應立即提出、即時動作，於必要時要求計時(call time(見§31))、快速轉移桌子、遵守一人一手牌原則、了解並遵守規則、保持良好禮儀，如果看到或經歷歧視性或冒犯性行為，請告知場方，並共同維護秩序良好、讓所有玩家都感到受歡迎的賽事環境。&#x20;"
+            "玩家應核實註冊資料和座位分配，在實質行動(SA(参見§(規則符號，下同)38))之前確認自己拿到了正確數量的牌，保護好自己的手牌，明確自己的意圖，注意行動，使用正確的術語和手勢依序行動，捍衛自己的行動權利，保持手牌可見且籌碼正確堆放，在有活牌時留在牌桌(table)上，攤牌時正確攤開所有手牌，如果發現錯誤應立即提出、即時動作，於必要時要求計時(call time(見§31))、快速轉移桌子、遵守一人一手牌原則、了解並遵守規則、保持良好禮儀，如果看到或經歷歧視性或冒犯性行為，請告知場館，並共同維護秩序良好、讓所有玩家都感到受歡迎的賽事環境。&#x20;"
         ],
         "bodyen": [
             "Players should verify registration data and seat assignments, verify they’re dealt the correct number of cards before SA occurs, protect their hands, make their intentions clear, follow the action, act in turn with proper terminology and gestures, defend their right to act, keep cards visible and chips correctly stacked, remain at the table with a live hand, table all cards properly when competing at showdown, speak up if they see a mistake, play in a timely manner, call for a clock when warranted, transfer tables promptly, follow one player to a hand, know and comply with the rules, practice proper etiquette, inform the house if they see or experience discriminatory or offensive behavior, and generally contribute to an orderly event where all players feel welcome."
@@ -107,7 +107,7 @@ const TDAITEMLIST=[
         "titleen": "Official Terminology and Gestures",
         "bodyzh": [
             "A: 官方下注術語是簡單、明確且歷史悠久的表述，例如下注(bet)、加注(raise)、跟注(call)、棄牌(fold)、過牌(check)、全下(all in)、完成(complete)和底池(pot)(僅限底池限注(pot-limit only))。地區性術語也可能符合此標準。此外，玩家在面對行動時必須謹慎使用手勢；敲擊桌面表示過牌。&#x20;",
-            "B: 玩家面對行動時，只有在宣告自己的行動時才應使用官方下注術語。在提問或日常交談中使用官方下注術語，如可合理解讀為玩家有意採取的行動，得裁定為具有約束力。為避免語意不清，玩家提問時應使用中性措辭。例如:「他加注了嗎?」可能被解讀為宣告加注，較佳問法是「他的行動是什麼?」&#x20;",
+            "B: 玩家面對行動時，只有在聲明自己的行動時才應使用官方下注術語。在提問或日常交談中使用官方下注術語，如可合理解讀為玩家有意採取的行動，得裁定為具有約束力。為避免語意不清，玩家提問時應使用中性措辭。例如:「他加注了嗎?」可能被解讀為聲明加注，較佳問法是「他的行動是什麼?」&#x20;",
             "C: 玩家有責任明確表達自己的意圖:使用非標準術語或手勢的風險由玩家自行承擔，並可能導致與玩家意圖不同的判決。另請參閱§2和§44。&#x20;"
         ],
         "bodyen": [
@@ -142,7 +142,7 @@ const TDAITEMLIST=[
         "titlezh": "電子設備和通信",
         "titleen": "Electronic Devices and Communication",
         "bodyzh": [
-            "A: 玩家不得在牌桌上使用手機通話。鈴聲、音樂、圖片、影片等應保持安靜，不打擾其他人。上述及其他設備、工具、攝影、拍照和通訊方式均不得造成滋擾、延誤遊戲、損害遊戲公平性或創造競爭優勢，並須遵守場地和遊戲規則。除非經TD特別授權，否則禁止在牌桌上使用穿戴式裝置(例如智慧眼鏡、隱藏式攝影機)和其他能夠進行秘密錄音錄影、通訊或外部協助(包括人工智慧代理)的技術。&#x20;",
+            "A: 玩家不得在牌桌上使用手機通話。鈴聲、音樂、圖片、影片等應保持安靜，不打擾其他人。上述及其他設備、工具、攝影、拍照和通訊方式均不得造成滋擾、延誤遊戲、損害遊戲公平性或創造競爭優勢，並須遵守場館和遊戲規則。除非經TD特別授權，否則禁止在牌桌上使用穿戴式裝置(例如智慧眼鏡、隱藏式攝影機)和其他能夠進行秘密錄音錄影、通訊或外部協助(包括人工智慧代理)的技術。&#x20;",
             "B: 手機和其他設備不得放在桌上。&#x20;",
             "C: 持牌玩家不得接觸或操作電子或通訊設備。此類設備的定義可能包含新技術，並應由賽事總監(TD)進行更新。&#x20;",
             "D: 禁止在牌桌上使用下注應用程式、圖表和其他撲克策略工具。玩家也不得接收或使用其他個人或來源的撲克策略資料。違反§5的行為可能受到§74的處罰。&#x20;"
@@ -164,7 +164,7 @@ const TDAITEMLIST=[
         "titlezh": "官方語言",
         "titleen": "Official Language",
         "bodyzh": [
-            "場方應清楚張貼並宣布牌桌上可使用的語言。&#x20;"
+            "場館應清楚張貼並宣布牌桌上可使用的語言。&#x20;"
         ],
         "bodyen": [
             "The house will clearly post and announce acceptable language(s) at the table."
@@ -267,7 +267,7 @@ const TDAITEMLIST=[
             "A: 在翻牌類或混合遊戲中進行平衡牌桌時，下一手該當大盲的玩家會移到最差的位置(worst position)，獨立大盲(single big blind)也包含在內，即使該玩家連續擔任兩次大盲也一樣。最差的位置永遠不會是小盲位。在僅進行 Stud的遊戲中，將依座位位置調動玩家，補入人數較少牌桌的最後空位。&#x20;",
             "B: 在混合遊戲(例如HORSE)中，當遊戲從德州撲克切換到梭哈時，於最後一手德州撲克結束後，BTN會移到下一手若仍為德州撲克時應在的位置，並在進行Stud時固定不動。此時被移動的玩家為若該手仍為德州撲克時應當擔任大盲的玩家。當遊戲再切回德州撲克時，按鈕位會從原先凍結的位置重新開始。&#x20;",
             "C:  拆桌程序不應事先公告。隨機拆桌是可接受但非強制的程序。&#x20;",
-            "D: 當某桌因淘汰而比最多玩家的桌少了三名以上玩家，且盲注受到影響時，該桌遊戲將暫停(詳見附錄)。其他形式的遊戲(例如6人桌或快速賽)是否暫停，則由TD自行決定。TD亦可選擇不暫停遊戲，此舉不視為誤發牌(misdeal)。隨著賽事進行，TD應讓各桌人數更趨平均。&#x20;"
+            "D: 當某桌因淘汰而比最多玩家的桌少了三名以上玩家，且盲注受到影響時，該桌遊戲將暫停(詳見附錄)。其他形式的遊戲(例如6人桌或快速賽)是否暫停，則由TD判定。TD亦可選擇不暫停遊戲，此舉不視為誤發牌(misdeal)。隨著賽事進行，TD應讓各桌人數更趨平均。&#x20;"
         ],
         "bodyen": [
             "A: To balance in flop and mixed-games, the player to be big blind next moves to the worst position, including single big blind if available, even if that means the seat is big blind twice. Worst position is never the small blind. In stud-only, players move by position (last seat open at the short table is the seat filled).",
@@ -283,10 +283,10 @@ const TDAITEMLIST=[
         "sectionkey": "Pots / Showdown",
         "sectionzh": "底池／攤牌",
         "sectionen": "Pots / Showdown",
-        "titlezh": "宣告、攤牌時口頭宣布手牌",
+        "titlezh": "聲明、攤牌時口頭宣布手牌",
         "titleen": "Declarations. Cards Speak at Showdown",
         "bodyzh": [
-            "以實際牌面決定勝負。攤牌時口頭陳述牌力(同:手牌價值、牌力、hand value)或聲明動作(「棄牌」、「你贏了」、「拿去」)時不具約束力，但故意報錯手牌可能將會受到處罰。攤牌時發牌員(dealer)應判斷及宣告手牌價值。無論是否在牌局中的任何人，如果認為在發牌員讀牌、計算或分配底池時出現錯誤時，都應馬上提出異議。&#x20;"
+            "以實際牌面決定勝負。攤牌時口頭陳述牌力(同:手牌價值、牌力、hand value)或聲明動作(「棄牌」、「你贏了」、「拿去」)時不具約束力，但故意報錯手牌可能將會受到處罰。攤牌時發牌員(dealer)應判斷及聲明手牌價值。無論是否在牌局中的任何人，如果認為在發牌員讀牌、計算或分配底池時出現錯誤時，都應馬上提出異議。&#x20;"
         ],
         "bodyen": [
             "Cards speak to determine the winner. Verbal statements of hand value or declarations of action (“fold”, “you win”, “take it”) are not binding at showdown but deliberately miscalling a hand may be penalized. Dealers should read and announce hand values at showdown. Any person, in the hand or not, should speak up if they think a mistake is made in reading hands or calculating and awarding the pot."
@@ -451,7 +451,7 @@ const TDAITEMLIST=[
         "titleen": "Asking to See a Hand",
         "bodyzh": [
             "A:攤牌時不再持有牌的玩家，或已將牌面朝下棄牌而未攤牌的玩家，將失去要求查看任何牌的權利或特權。&#x20;",
-            "B:如果河牌圈有人下注，任何跟注者都有不可剝奪的權利，要求最後一位進攻者亮出其牌面(「跟注者付錢看牌(the hand they paid to see)」)，前提是該跟注者亮出或保留其牌。TD有權酌情處理所有其他請求，例如要求查看另一位跟注者的手牌或在河牌圈沒有下注的情況下。參見附錄說明[2013年通過]。&#x20;"
+            "B:如果河牌圈有人下注，任何跟注者都有不可剝奪的權利，要求最後一位進攻者亮出其牌面(「跟注者付錢看牌(the hand they paid to see)」)，前提是該跟注者亮出或保留其牌。TD有權判定處理所有其他請求，例如要求查看另一位跟注者的手牌或在河牌圈沒有下注的情況下。參見附錄說明[2013年通過]。&#x20;"
         ],
         "bodyen": [
             "A: Players not still in possession of cards at showdown, or who have mucked their cards face down without tabling, lose any rights or privileges to ask to see any hand.",
@@ -600,8 +600,8 @@ const TDAITEMLIST=[
         "titlezh": "新牌局和新下注限額",
         "titleen": "New Hand / New Betting Limits",
         "bodyzh": [
-            "A: 新等級於錦標賽計時系統顯示新等級或發出音訊訊號時正式開始；若未使用計時顯示，則於裁判宣布時開始。新的盲注適用於下一手牌。&#x20;",
-            "B: 一手牌於第一次洗牌、按下洗牌機按鈕或更換發牌員時開始。如果牌局錯誤的從上一級別開始且已經發生SA後，該手牌將繼續在上一級別繼續(§38)。如果在更換發牌員期間新等級開始，則接任發牌員將按上一級別發一手牌。&#x20;",
+            "A: 新級別於錦標賽計時系統顯示新級別或發出音訊訊號時正式開始；若未使用計時顯示，則於裁判宣布時開始。新的盲注適用於下一手牌。&#x20;",
+            "B: 一手牌於第一次洗牌、按下洗牌機按鈕或更換發牌員時開始。如果牌局錯誤的從上一級別開始且已經發生SA後，該手牌將繼續在上一級別繼續(§38)。如果在更換發牌員期間新級別開始，則接任發牌員將按上一級別發一手牌。&#x20;",
             "C: 若發牌員未察覺盲注已變更，任何人均可提醒，發牌員必須立即套用正確的下注限額。&#x20;"
         ],
         "bodyen": [
@@ -620,7 +620,7 @@ const TDAITEMLIST=[
         "titlezh": "籌碼競賽，指定籌碼升級(color up)",
         "titleen": "Chip Race, Scheduled Color Ups",
         "bodyzh": [
-            "A: 指定顏色升級時，籌碼將從1號位開始競賽，每位玩家最多可獲得一枚籌碼。玩家不會被淘汰出局:在競賽中輸掉最後一枚籌碼的玩家將獲得一枚仍在遊戲中的最低面值籌碼。&#x20;",
+            "A: 指定籌碼升級時，籌碼將從1號位開始競賽，每位玩家最多可獲得一枚籌碼。玩家不會被淘汰出局:在競賽中輸掉最後一枚籌碼的玩家將獲得一枚仍在遊戲中的最低面值籌碼。&#x20;",
             "B: 玩家必須使籌碼完整可見，並鼓勵他們觀看籌碼競賽。&#x20;",
             "C: 如果競賽結束後，玩家仍有已移除面額的籌碼，則只能以等值金額兌換為當前面值。如果已移除面值的籌碼總和未達到遊戲中最小面值的籌碼，則將被移除，且不予補償。&#x20;",
             "D: 當牌桌上沒有行動時，可指定其中一名在場玩家向其他玩家換取籌碼。&#x20;"
@@ -642,7 +642,7 @@ const TDAITEMLIST=[
         "titlezh": "牌和籌碼應保持可見、可數且易於管理、並酌情升級",
         "titleen": "Cards and Chips Kept Visible, Countable, and Manageable. Discretionary Color-Ups",
         "bodyzh": [
-            "A: 所有玩家、發牌員和裁判有權合理估計籌碼數量;因此，籌碼應保持以20枚相同面值的籌碼整齊地垂直堆疊。面值較大的籌碼必須始終可見且易於識別。如果場地工作人員一個人無法透過看一眼籌碼堆就快速估計其價值，玩家可能也無法做到。&#x20;",
+            "A: 所有玩家、發牌員和裁判有權合理估計籌碼數量;因此，籌碼應保持以20枚相同面值的籌碼整齊地垂直堆疊。面值較大的籌碼必須始終可見且易於識別。如果裁判一個人無法透過看一眼籌碼堆就快速估計其價值，玩家可能也無法做到。&#x20;",
             "B: TD控制遊戲中籌碼的數量和面額，並可隨時自行決定更換一名或多名玩家的籌碼。自行決定更換籌碼時，應公告於場上玩家。&#x20;",
             "C: 玩家必須隨時將手中的牌放在清晰可見的地方。&#x20;"
         ],
@@ -662,7 +662,7 @@ const TDAITEMLIST=[
         "titlezh": "換牌",
         "titleen": "Deck Changes",
         "bodyzh": [
-            "換牌將在更換發牌員、級別變化或場方規定時進行。玩家本身不得要求換牌。&#x20;"
+            "換牌將在更換發牌員、級別變化或場館規定時進行。玩家本身不得要求換牌。&#x20;"
         ],
         "bodyen": [
             "Deck changes will be on the dealer push or level changes or as prescribed by the house. Players may not ask for deck changes."
@@ -819,7 +819,7 @@ const TDAITEMLIST=[
             "6)在翻牌類型遊戲(Flop game)中，若發出的前兩張牌中有一張或任何其他兩張底牌被發牌員失誤翻開。換牌遊戲(如Lowball)則依據場館規則處理。",
             "B: 玩家可能會在按鈕位置上拿到兩張連續的牌(§39)。",
             "C: 如果發牌錯誤，重新發牌與原先發牌完全相同(exact re-play):按鈕不動，沒有新玩家入座，下注限額不變。牌會發給之前原本就可以得牌但發牌時不在座位上的玩家。他們可以參與重發後的牌局(§32)。正在受罰(penalty)且原局有參與的玩家，重發時仍會被發牌，隨後其手牌會被判定無效(killed)。對於受罰玩家而言，原發牌與重發牌合計僅視為一手牌，而非兩手。",
-            "D: 一旦發生SA，則無法宣告發牌錯誤。該局必須繼續進行，除非發現異常牌組。",
+            "D: 一旦發生SA，則無法聲明發牌錯誤。該局必須繼續進行，除非發現異常牌組。",
             "E: 異常牌組，若發現兩張或更多花色與點數完全相同的牌或發現不符合該遊戲類型的非標準牌(例如:在任何標準遊戲中出現鬼牌、短牌遊戲出現2-3-4-5)，則視為異常牌組。其他異常條件由當地規範或場館規範而定。如果發生異常牌組，無論SA如何，遊戲都將停止，所有下注將被原路退回。當一局牌結束後依照§24以異常牌組提出的異議權利終止。"
         ],
         "bodyen": [
@@ -1054,7 +1054,7 @@ const TDAITEMLIST=[
         "titlezh": "不正規翻牌(irregular flops)和提前發牌(premature-dealt cards)",
         "titleen": "Irregular Flops and Premature-Dealt Cards",
         "bodyzh": [
-            "A: 如果翻牌發出了4張而非3張，無論牌面是否翻開也無論是否能推測哪張是第一張牌，皆須請Floor到場。發牌員將這4張牌面朝下隨機打亂，由Floor隨機抽選1張作為下一輪的燒牌，其餘3張則作為正式翻牌(詳見§RP-14隨機性原則)。&#x20;",
+            "A: 如果翻牌發出了4張而非3張，無論牌面是否翻開也無論是否能推測哪張是第一張牌，皆須請裁判到場。發牌員將這4張牌面朝下隨機打亂，由裁判隨機抽選1張作為下一輪的燒牌，其餘3張則作為正式翻牌(詳見§RP-14隨機性原則)。&#x20;",
             "B: 如果發出3張翻牌前漏了燒牌，無論牌面是否翻開也無論是否能推測哪張是第一張牌，如果沒有行動，發牌員將這3張牌面朝下打亂，隨機抽出1張作為該輪的燒牌。翻牌則由剩下的2張牌加上牌堆的下一張牌組成。如果已有任何行動(即使只有一次過牌)，則遊戲繼續使用最初的三張牌，後續的轉牌仍維持只燒一張牌。&#x20;",
             "C: 提前發出的牌，請參閱§RP-5。&#x20;",
             "D: 局中重洗牌(reshuffling)。為了維護遊戲公平性，在牌局進行過程中，任何需要重新洗牌的牌堆都必須面朝下且未顯示的進行。例如，過早發牌(§41、§RP‑5)、亂序牌堆(§RP‑4)、額外抽牌或梭哈(§RP‑10‑H)等。&#x20;"
@@ -1103,7 +1103,7 @@ const TDAITEMLIST=[
             "C) 在不發言的情況下僅推出一枚超額籌碼(overchip)。",
             "D) 在不發言的情況下推出多枚籌碼，且其總額依據多籌碼規則(§47)符合跟注定義。",
             "",
-            "在不發言的情況下，投入與當前注碼相比比例極微小的籌碼(例如:盲注2000‑4000。A下注50000，B隨後默默推出一個1000的籌碼)是不標準的，強烈不鼓勵，此行為可能受到懲罰，並將由TD全權裁定處理方式，包括可能被判定為完全跟注。"
+            "在不發言的情況下，投入與當前注碼相比比例極微小的籌碼(例如:盲注2000‑4000。A下注50000，B隨後默默推出一個1000的籌碼)是不標準的，強烈不鼓勵，此行為可能受到懲罰，並將由TD全權判定處理方式，包括可能被判定為完全跟注。"
         ],
         "bodyen": [
             "Standard and acceptable forms of calling include:",
@@ -1187,7 +1187,7 @@ const TDAITEMLIST=[
         "bodyzh": [
             "在無限注或底池限注遊戲中，加注必須透過以下方式進行:",
             "A) 一次動作推出完整的下注總額。或",
-            "B) 在推出籌碼之前先口頭宣告完整的下注總額並且玩家有責任使意圖明確。",
+            "B) 在推出籌碼之前先口頭聲明完整的下注總額並且玩家有責任使意圖明確。",
             "註:以二次動作完成加注(2-motion raises)於2019年取消。"
         ],
         "bodyen": [
@@ -1366,7 +1366,7 @@ const TDAITEMLIST=[
         "titlezh": "先前的下注未拉回",
         "titleen": "Prior Bet Chips Not Pulled In",
         "bodyzh": [
-            "A: 為了避免混淆，玩家面前仍有尚未收進底池的先前下注籌碼且面臨加注時，應在追加籌碼前先口頭宣告行動。",
+            "A: 為了避免混淆，玩家面前仍有尚未收進底池的先前下注籌碼且面臨加注時，應在追加籌碼前先口頭聲明行動。",
             "B: 如果面臨加注，明確撤回先前的下注籌碼將約束玩家僅能跟注或加注；他們不得將籌碼放回並棄牌。",
             "C: 如果新籌碼被悄悄添加，且發牌員不清楚下注，則跟注和加注§43‑§47適用如下:",
             "1) 如果先前的籌碼不足以覆蓋跟注金額，且被原樣保留或被全部撤回，則新增一枚超額籌碼視為跟注，多個新籌碼需滿足50%的加注標準(§45和§47)。",
@@ -1452,7 +1452,7 @@ const TDAITEMLIST=[
         "titlezh": "允許加注次數",
         "titleen": "Number of Allowable Raises",
         "bodyzh": [
-            "無限注和底池限注遊戲中，加注次數不設上限。在限注遊戲中，加注次數有上限；即使出現單挑(heads-up)局面此上限仍適用，直到整個賽事只剩兩名玩家為止後改採場方規定。&#x20;",
+            "無限注和底池限注遊戲中，加注次數不設上限。在限注遊戲中，加注次數有上限；即使出現單挑(heads-up)局面此上限仍適用，直到整個賽事只剩兩名玩家為止後改採場館規定。&#x20;",
             "譯註:此處的「單挑(heads-up)」指錦標賽總人數仍多於兩人時、在單一牌桌上出現的單挑局面(例如:下注進行到河牌時僅剩兩人、翻牌時只有兩人入池、或僅大小盲對戰等)，而非指整個賽事只剩最後兩人的「實質決戰」。&#x20;"
         ],
         "bodyen": [
@@ -1469,7 +1469,7 @@ const TDAITEMLIST=[
         "titlezh": "接受行動(accepted action)",
         "titleen": "Accepted Action",
         "bodyzh": [
-            "撲克是一種需要保持警覺和持續觀察的遊戲。無論其他人如何說，跟注者都有責任在跟注前確定對手的正確下注金額。如果跟注者要求點數，但收到發牌員或玩家的錯誤訊息，然後推出該金額或聲明跟注，該跟注者仍視為接受了全部正確行動，並接受正確的下注或全下金額。與所有情況一樣，可能由TD酌情適用§1。另請參閱RP‑12。&#x20;"
+            "撲克是一種需要保持警覺和持續觀察的遊戲。無論其他人如何說，跟注者都有責任在跟注前確定對手的正確下注金額。如果跟注者要求點數，但收到發牌員或玩家的錯誤訊息，然後推出該金額或聲明跟注，該跟注者仍視為接受了全部正確行動，並接受正確的下注或全下金額。與所有情況一樣，可能由TD判定適用§1。另請參閱RP‑12。&#x20;"
         ],
         "bodyen": [
             "Poker is a game of alert, continuous observation. It is the caller’s responsibility to determine the correct amount of an opponent’s bet before calling, regardless of what is stated by others. If a caller requests a count but receives incorrect information from a dealer or player, then pushes out that amount or declares call, the caller has accepted the full correct action and is subject to the correct wager or all-in amount. As with all situations, Rule 1 may apply at TD’s discretion. See also RP-12."
@@ -1601,7 +1601,7 @@ const TDAITEMLIST=[
         "bodyzh": [
             "A: 當為多人池時(底池包含3個或以上的玩家):",
             "1: 任何不依序行動(過牌、跟注或加注) 都會依序回傳給正確的玩家，並將受到懲罰。如果對越位玩家的行動(下注金額)沒有改變，則越位行動的玩家動作具有約束力。正確玩家的過牌、跟注或棄牌不會改變行動。若行動改變，越位下注/加注的籌碼退還，該玩家可重新選擇包含跟注、加注或棄牌。越位棄牌具有約束力。參見附錄。",
-            "2: 因不依序行動而被跳過的玩家必須捍衛其行動權。如果被跳過的玩家擁有合理的時間發言，卻直到其後方發生不依序行動的SA(§38)後仍未提出異議時，則不依序行動具有約束力。行動將撤回，floor將根據具體情況裁定如何處理被跳過的牌局，包括判定該牌局無效或限制玩家採取消極行動(non-aggressive action，即跟注、過牌或棄牌)。參見附錄。",
+            "2: 因不依序行動而被跳過的玩家必須捍衛其行動權。如果被跳過的玩家擁有合理的時間發言，卻直到其後方發生不依序行動的SA(§38)後仍未提出異議時，則不依序行動具有約束力。行動將撤回，裁判將根據具體情況裁定如何處理被跳過的牌局，包括判定該牌局為死牌或限制玩家採取消極行動(non-aggressive action，即跟注、過牌或棄牌)。參見附錄。",
             "B: 在單挑中(本局只剩下兩名玩家「玩家A和B」)，若玩家B越位消極行動(即過牌)，他只能對玩家A的任何下注做出跟注或棄牌的選擇，不能在本輪中加註。"
         ],
         "bodyen": [
@@ -1768,7 +1768,7 @@ const TDAITEMLIST=[
         "titlezh": "非標準及不明確下注",
         "titleen": "Non-Standard and Unclear Betting",
         "bodyzh": [
-            "玩家使用非官方下注術語和手勢需自行承擔風險。這些術語和手勢的含義可能與玩家的本意不同。另當宣告的下注在規則上可以有多種含義，則該下注將被視為不超過下注前底池大小*的最高合理金額。例如:在200‑400的NLHE遊戲中，底池總金額小於5000，玩家聲明「我下注5(I bet five)」。在沒有其他說明時則下注金額為500；如果底池總金額為5000或以上，則下注金額為5000。*底池金額是所有先前下注的總和，包括玩家尚未收進底池的下注籌碼。參見§2、3、42和44。&#x20;"
+            "玩家使用非官方下注術語和手勢需自行承擔風險。這些術語和手勢的含義可能與玩家的本意不同。另當聲明的下注在規則上可以有多種含義，則該下注將被視為不超過下注前底池大小*的最高合理金額。例如:在200‑400的NLHE遊戲中，底池總金額小於5000，玩家聲明「我下注5(I bet five)」。在沒有其他說明時則下注金額為500；如果底池總金額為5000或以上，則下注金額為5000。*底池金額是所有先前下注的總和，包括玩家尚未收進底池的下注籌碼。參見§2、3、42和44。&#x20;"
         ],
         "bodyen": [
             "Players use unofficial betting terms and gestures at their own risk. These may be interpreted to mean other than what the player intended. Also, if a declared bet can legally have multiple meanings, it will be ruled the highest reasonable amount that is less than or equal to the pot size* before the bet. Ex: NLHE 200-400, the pot totals less than 5000, player declares “I bet five.” With no other clarifying information, the bet is 500; if the pot totals 5000 or more, the bet is 5000. *The pot is the total of all prior bets including any bets in front of a player not yet pulled in. See Rules 2, 3, 42 and 44."
@@ -1818,7 +1818,7 @@ const TDAITEMLIST=[
         "titlezh": "對手籌碼量",
         "titleen": "Count of Opponent’s Chip Stack",
         "bodyzh": [
-            "玩家、發牌員和現場人員有權合理估計對手的籌碼量(§27)。&#x20;",
+            "玩家、發牌員和裁判有權合理估計對手的籌碼量(§27)。&#x20;",
             "玩家只有在面對全下且輪到自己行動時，才可以要求精確的計數。全下玩家無需自行計數；如有玩家要求，發牌員或裁判會進行計數。適用於接受行動(§51)。可見且可計數的籌碼堆(§27)可大幅提高計數的準確性。&#x20;"
         ],
         "bodyen": [
@@ -1867,7 +1867,7 @@ const TDAITEMLIST=[
         "titlezh": "籌碼不在視野範圍內且在移動途中",
         "titleen": "Chips Out of View and in Transit",
         "bodyzh": [
-            "玩家不得以任何遮擋視線的方式持有或移動籌碼。違反此規定的玩家將被沒收籌碼，並可能被取消比賽資格。被沒收的籌碼將被移出賽事。TDA建議場方在必要時提供籌碼架或籌碼袋，以便運送籌碼。&#x20;"
+            "玩家不得以任何遮擋視線的方式持有或移動籌碼。違反此規定的玩家將被沒收籌碼，並可能被取消比賽資格。被沒收的籌碼將被移出賽事。TDA建議場館在必要時提供籌碼架或籌碼袋，以便運送籌碼。&#x20;"
         ],
         "bodyen": [
             "Players may not hold or transport chips in a way that takes them out of view. A player who does so will forfeit the chips and may be disqualified. The forfeited chips will be taken out of play. The TDA recommends the house provide racks or bags to transport chips when needed."
@@ -2028,7 +2028,7 @@ const TDAITEMLIST=[
         "titlezh": "道德遊戲",
         "titleen": "Ethical Play",
         "bodyzh": [
-            "撲克是一種個人遊戲。放水(Soft play)將受到處罰，包括沒收籌碼和(/或)取消資格(Disqualify，DQ)。在河牌圈最後行動時過牌唯一堅果牌並不自動構成放水;裁判會根據具體情況酌情處理。故意轉移籌碼或其他形式的串通行為將被取消資格。&#x20;"
+            "撲克是一種個人遊戲。放水(Soft play)將受到處罰，包括沒收籌碼和(/或)取消資格(Disqualify，DQ)。在河牌圈最後行動時過牌唯一堅果牌並不自動構成放水;賽事總監會根據具體情況判定如何處理。故意轉移籌碼或其他形式的串通行為將被取消資格。&#x20;"
         ],
         "bodyen": [
             "Poker is an individual game. Soft play will result in penalties, which may include chip forfeiture and/or disqualification. Checking the exclusive nuts when last to act on the river is not an automatic soft play violation; TD’s discretion applies based on the situation. Chip dumping and other forms of collusion will result in disqualification."
@@ -2044,7 +2044,7 @@ const TDAITEMLIST=[
         "titlezh": "玩家行為與行為規範",
         "titleen": "Player Conduct and Behavioral Integrity",
         "bodyzh": [
-            "每位參賽者都有權享有安全、有禮且和平的錦標賽環境。任何不具運動家精神的行為、騷擾或惡劣行為均不容許。TD與裁判對違反本規範的玩家，保有是否及如何處罰的裁量權。禁止行為包括但不限於:&#x20;",
+            "每位參賽者都有權享有安全、有禮且和平的錦標賽環境。任何不具運動家精神的行為、騷擾或惡劣行為均不容許。TD與裁判對違反本規範的玩家，保有是否及如何處罰的判定權。禁止行為包括但不限於:&#x20;",
             "• 辱罵行為:對玩家、工作人員或觀眾進行人身攻擊、侮辱、威脅、性別歧視、仇恨言論或騷擾。&#x20;",
             "• 攻擊性行為:嘲弄、恐嚇其他參賽者，或對其發表敵意言論。&#x20;",
             "• 對牌／籌碼的攻擊行為:將牌丟出桌外、丟向工作人員或玩家，或損壞財物。&#x20;",
@@ -2072,7 +2072,7 @@ const TDAITEMLIST=[
             "玩家必須維持適當的肢體禮儀與遊戲操作，以確保錦標賽公正性及公平的遊戲節奏。禁止的策略性與肢體行為包括但不限於:&#x20;",
             "• 持續拖延:故意或反覆拖慢遊戲節奏(stalling)。&#x20;",
             "• 不依序行動:故意或疏忽地提前行動、棄牌、把牌丟入棄牌堆，或提前離開牌桌。&#x20;",
-            "• 攤牌欺騙:在攤牌時故意或反覆宣告與實際持牌不同的牌型。&#x20;",
+            "• 攤牌欺騙:在攤牌時故意或反覆聲明與實際持牌不同的牌型。&#x20;",
             "• 過早亮牌:在行動完成前故意或反覆亮牌。&#x20;",
             "• 棄牌堆違規:手牌仍在進行時，翻開已在棄牌堆中的牌。&#x20;",
             "• 操控遊戲:以虛假言詞或動作影響其他參賽者的決定。&#x20;",
@@ -2264,7 +2264,7 @@ const TDAITEMLIST=[
         "titlezh": "更換發牌員的時機",
         "titleen": "Timing of Dealer Pushes",
         "bodyzh": [
-            "TDA建議發牌員在預定的休息時間或等級變更前90秒停止更換發牌員。這樣可以避免在遊戲的關鍵階段出現時間耗盡的情況。&#x20;"
+            "TDA建議發牌員在預定的休息時間或級別變更前90秒停止更換發牌員。這樣可以避免在遊戲的關鍵階段出現時間耗盡的情況。&#x20;"
         ],
         "bodyen": [
             "The TDA recommends that dealers hold up the push 90 seconds prior to a scheduled break or a level change. This avoids having time expire in crucial stages of the game."
@@ -2281,9 +2281,9 @@ const TDAITEMLIST=[
         "titleen": "Hand for Hand Procedures",
         "bodyzh": [
             "A: 領取獎金資格從公告「完成目前手牌後稍等，我們將開始進行同步發牌(finish the current hand you’re on then hold up, we are going hand for hand)」時開始。如果目前牌局中出局的玩家數量足夠多，足以贏得獎金，則出局玩家將有資格分得當前牌局所支付名次的獎金。例如:一場50名玩家獎勵圈(ITM、payout)的NLHE錦標賽。公告發佈時剩餘52名玩家，且在目前牌局中，有3名玩家出局。這3名玩家將平分第50名的獎金。&#x20;",
-            "B: 在同步發牌期間，每手牌最多會從時鐘中扣除3分鐘。&#x20;",
-            "C: 為了讓玩家最清楚了解等級變化的時間，計時器應盡可能在每手牌中減少2分鐘，而不是在多手牌「批量」減少。&#x20;",
-            "D: 隨著時間流逝，盲注以每手2分鐘的速度繼續增加，並達到新的等級。&#x20;",
+            "B: 在同步發牌期間，每手牌最多會從計時器中扣除3分鐘。&#x20;",
+            "C: 為了讓玩家最清楚了解級別變化的時間，計時器應盡可能在每手牌中減少2分鐘，而不是在多手牌「批量」減少。&#x20;",
+            "D: 隨著時間流逝，盲注以每手2分鐘的速度繼續增加，並達到新的級別。&#x20;",
             "E: 鼓勵但不要求玩家在同步發牌期間保持坐姿。&#x20;",
             "F: 如果在同步發牌牌局中出現全下和跟注的情況，所有進行玩家手中的牌都應保持牌面朝下。發牌員在接獲指示前不得再發牌。&#x20;"
         ],
@@ -2323,7 +2323,7 @@ const TDAITEMLIST=[
         "titleen": "Tournament Stud Dealing Procedures",
         "bodyzh": [
             "A: 在初始發牌時意外亮出的底牌將作為玩家的明牌，第三街應向該玩家發一張暗牌。該玩家可以作為強制注者。",
-            "B: 若發牌員在第七街意外曝露任何一張暗牌，而該手牌仍有行動，該牌必須更換。亮出的牌與剩餘牌堆重新洗牌，再向所有仍需第七街的玩家完成發牌，不另燒牌。拿到曝露牌的玩家不得保留該牌並宣告全下。即使已無後續下注行動，第七街仍應以暗牌發出，並且在全下的情況下，沒有淘汰風險的玩家首先亮出。",
+            "B: 若發牌員在第七街意外曝露任何一張暗牌，而該手牌仍有行動，該牌必須更換。亮出的牌與剩餘牌堆重新洗牌，再向所有仍需第七街的玩家完成發牌，不另燒牌。拿到曝露牌的玩家不得保留該牌並聲明全下。即使已無後續下注行動，第七街仍應以暗牌發出，並且在全下的情況下，沒有淘汰風險的玩家首先亮出。",
             "C: 不在座位(參見§32)的玩家的牌將被清除。第四街的非活牌手牌不會被發牌。",
             "D: 如果在Stud(或Stud‑8)中出現兩張或兩張以上相同點數的高牌，或在Razz中出現兩張或兩張以上相同點數的低牌，則在兩款遊戲中都從花色最高的牌開始下注。",
             "E: 如果發到花色最低的低牌的玩家全下前注，則從其左側開始下注。持有籌碼的玩家必須至少下注至強制注額，否則棄牌。",
@@ -2590,7 +2590,7 @@ const TDAITEMLIST=[
         "titlezh": "減少拖延",
         "titleen": "Reducing Stalling",
         "bodyzh": [
-            "場方應清楚公告減少拖延的要求，讓玩家了解應及時行動。建議各場方制定減少拖延的創新方法。TDA會員場方成功運用的一些方法包括:&#x20;",
+            "場館應清楚公告減少拖延的要求，讓玩家了解應及時行動。建議各場館制定減少拖延的創新方法。TDA會員場館成功運用的一些方法包括:&#x20;",
             "隨機拆桌取代重新抽桌、每個盲注級別採固定手數制、以一圈為單位同步進行、採軟性逐手同步制、增設行動限時計時器等。&#x20;"
         ],
         "bodyen": [
@@ -2608,7 +2608,7 @@ const TDAITEMLIST=[
         "titlezh": "準備洗牌的牌",
         "titleen": "Cards Ready for Shuffle",
         "bodyzh": [
-            "比賽開始或休息結束、比賽恢復後的一分鐘內，現場應宣布「發牌員準備牌(\"dealers prepare your decks\")」。當至少有兩名玩家在牌桌上時，發牌員先在桌面大洗打散並理齊牌堆，準備在級別開始時正式洗牌。&#x20;"
+            "比賽開始或休息結束、比賽恢復後的一分鐘內，裁判應宣布「發牌員準備牌(\"dealers prepare your decks\")」。當至少有兩名玩家在牌桌上時，發牌員先在桌面大洗打散並理齊牌堆，準備在級別開始時正式洗牌。&#x20;"
         ],
         "bodyen": [
             "At the start of the tournament of ending of a break, within one minute of starting or resuming play, the floor should announce “dealers prepare your decks”. When at least 2 players are at the table, the dealer will wash and square the deck, to be ready for shuffle when the level starts."
@@ -2640,7 +2640,7 @@ const TDAITEMLIST=[
         "titlezh": "使用無面額或籌碼價值的物品進行下注(賞金籌碼、時間銀行等)",
         "titleen": "Betting Non-Denominational Items (Bounty chips, clock tokens etc)",
         "bodyzh": [
-            "無面額的道具(例如賞金籌碼、時間銀行等)的大小應與標準下注籌碼不同。使用這些道具進行下注將根據場方政策或§1進行解釋，並可由TD酌情判定為跟注或全下。&#x20;"
+            "無面額的道具(例如賞金籌碼、時間銀行等)的大小應與標準下注籌碼不同。使用這些道具進行下注將根據場館政策或§1進行解釋，並可由TD判定為跟注或全下。&#x20;"
         ],
         "bodyen": [
             "Action items with no nominal value (bounty chips, clock tokens etc) should be of different size than standard betting chips. Betting with these items will be interpreted per house policy or Rule 1 and may be ruled a call or all-in at TDs discretion."
@@ -2825,7 +2825,7 @@ const TDAITEMLIST=[
             "A: 籌碼處罰(CP)沒收受罰玩家籌碼，而不是處罰錯過特定手數或時間。",
             "B: 籌碼處罰的可能優點:可防止受罰離桌期間被動跨越獎金級距，尤其影響獎勵圈泡沫期；不會暫時減少活躍玩家數量或可贏得的籌碼；不會造成受罰玩家左右兩側位置利益失衡；不因座位位置、拆桌或返回時間而產生不均等影響。",
             "C: 籌碼處罰的可能缺點:不熟悉此處罰形式或認為計算過重的玩家可能感到困惑或反彈；籌碼移出比賽會減少錦標賽中的籌碼總量。",
-            "D: 籌碼處罰只是TD得全權酌情採用的多種處罰工具之一(參閱§71至§74)。"
+            "D: 籌碼處罰只是TD得全權判定採用的多種處罰工具之一(參閱§71至§74)。"
         ],
         "bodyen": [
             "A: In a CP, a player forfeits chips rather than missing a given number of hands or timeperiod.",
@@ -3069,7 +3069,7 @@ const TDAITEMLIST=[
         "titlezh": "請求看牌",
         "titleen": "Asking to See a Hand",
         "bodyzh": [
-            "例1: NLHE。牌局剩餘3名玩家。河牌圈無人下注，無玩家全下。攤牌時，玩家A棄牌，牌面朝下，由發牌員將牌推入棄牌區。B亮出他的牌，顯示三條。C將他的牌面朝下推向前。B可以要求看C的牌，因為B已經亮出了他的牌。但是，B的請求由TD酌情決定；B沒有一定可查看底牌的權利，因為河牌圈無人下注，因此他沒有「付錢查看C的牌」。A和C都不得要求查看競爭對手的牌，因為他們既沒有亮出自己的牌，也沒有保留自己的牌。",
+            "例1: NLHE。牌局剩餘3名玩家。河牌圈無人下注，無玩家全下。攤牌時，玩家A棄牌，牌面朝下，由發牌員將牌推入棄牌區。B亮出他的牌，顯示三條。C將他的牌面朝下推向前。B可以要求看C的牌，因為B已經亮出了他的牌。但是，B的請求由TD判定決定；B沒有一定可查看底牌的權利，因為河牌圈無人下注，因此他沒有「付錢查看C的牌」。A和C都不得要求查看競爭對手的牌，因為他們既沒有亮出自己的牌，也沒有保留自己的牌。",
             "例2: NLHE。牌局剩餘4名玩家。河牌圈A下注1000，B跟注，C加注到5000，D、A和B全部跟注。沒有玩家全下。B亮出底牌，亮出三條。D立即棄牌，牌面向下，發牌員將其棄牌並丟進棄牌堆。C開始將牌面朝下推向前方。A和B都擁有可查看底牌的權利，有權要求查看C的牌，因為",
             "1)由於C是河牌圈最後一位進攻者，他們付費查看；",
             "2) A和B均保留自己的牌。",
@@ -3157,7 +3157,7 @@ const TDAITEMLIST=[
         "titleen": "Methods of Betting, Unclear or Contradictory Bets.",
         "bodyzh": [
             "「當情況不明或口頭聲明與籌碼聲明相矛盾的情況下，TD將根據具體情況和§1決定下注。」&#x20;",
-            "例1: 河牌單挑，玩家A口頭宣布「四萬兩千」，但只放出5000籌碼。並且桌上並非所有人都聽到了A的宣告。隨後玩家B推出5000籌碼跟注。雙方均攤開手牌且A的牌力較佳。此情況判決無統一標準:雖口頭聲明先行但未必明確。籌碼看起來是5000的下注。在這些不明確且相互矛盾的情況下，TD將根據§1做出最公平的裁決。&#x20;"
+            "例1: 河牌單挑，玩家A口頭宣布「四萬兩千」，但只放出5000籌碼。並且桌上並非所有人都聽到了A的聲明。隨後玩家B推出5000籌碼跟注。雙方均攤開手牌且A的牌力較佳。此情況判決無統一標準:雖口頭聲明先行但未必明確。籌碼看起來是5000的下注。在這些不明確且相互矛盾的情況下，TD將根據§1做出最公平的裁決。&#x20;"
         ],
         "bodyen": [
             "“In unclear situations or where verbal and chips are contradictory, the TD will determine the bet based on the circumstances and Rule 1”.",
@@ -3751,10 +3751,10 @@ const TDAITEMLIST=[
         "titlezh": "每輪中的約束性聲明/不足額跟注",
         "titleen": "Binding Declarations / Undercalls in Turn",
         "bodyzh": [
-            "例1: NLHE，盲注1000‑2000。翻牌後，A開池2000，B加注到8000，C默默地推下2000。C低跟了B的下注。根據§53‑B，由於B不是開池者(A才是)，且該輪仍為多人遊戲，賽事總監可自行決定要求C完全跟注，或允許C放棄2000的低跟注並棄牌。&#x20;",
+            "例1: NLHE，盲注1000‑2000。翻牌後，A開池2000，B加注到8000，C默默地推下2000。C低跟了B的下注。根據§53‑B，由於B不是開池者(A才是)，且該輪仍為多人遊戲，賽事總監可判定要求C完全跟注，或允許C放棄2000的低跟注並棄牌。&#x20;",
             "例2: NLHE，盲注1000‑2000。翻牌後剩餘4名玩家。A開池下注8000，B默默下注2000。根據§53‑B，B的開池下注跟注不足，必須跟注8000。&#x20;",
             "例3: NLHE，盲注1000‑2000。翻牌後，A開池2000，B加注到8000，C聲明「跟注」。根據§53‑A，C已在輪次中做出一般性口頭聲明(「跟注」)。C有義務跟注B的全部8000下注。&#x20;",
-            "例4: NLHE，盲注200‑400。開注者下注400，玩家A加注到1200，玩家B默默地拿出一個500的籌碼。發牌員告訴B 1200，B棄牌。根據TD的判斷，B放棄400並返回100。&#x20;"
+            "例4: NLHE，盲注200‑400。開注者下注400，玩家A加注到1200，玩家B默默地拿出一個500的籌碼。發牌員告訴B 1200，B棄牌。根據TD的判定，B放棄400並返回100。&#x20;"
         ],
         "bodyen": [
             "Example 1: NLHE, blinds 1000-2000. Post-flop, A opens for 2000, B raises to 8000, C pushes out 2000 silently. C has undercalled B’s bet. Per Rule 51-B, because B is not the opener (A is) and the round is still multi-way, at TD’s discretion C may be required to make a full call or allowed to forfeit the 2000 undercall and fold.",
@@ -3793,10 +3793,10 @@ const TDAITEMLIST=[
         "titlezh": "多人池不依序行動(OOT)",
         "titleen": "Action Out of Turn (OOT) Multi-way",
         "bodyzh": [
-            "例1: 50‑100。翻牌後3號位的玩家開注300，4號位的玩家棄牌，輪到5號位行動時，6號位提前宣告「加注到800」。",
+            "例1: 50‑100。翻牌後3號位的玩家開注300，4號位的玩家棄牌，輪到5號位行動時，6號位提前聲明「加注到800」。",
             "步驟1: 行動回到順序正確的玩家(5號位)，該玩家面臨300的下注。",
             "步驟2: 如果5號位的玩家跟注或棄牌，則行動(300下注)保持不變，6號位玩家的OOT加注(加注至800)具有約束力。但是，如果5號位的玩家加注(例如加注至600)，則對6號位玩家的行動將從300下注變為600下注。如果行動發生變化，800籌碼可能會退還給6號位的玩家，他可以選擇:跟注600、再加注至至少900或棄牌。",
-            "例2: 50‑100。翻牌後3號位的玩家過牌，4號位的玩家過牌，輪到5號位行動時，6號位提前宣告「過牌」。",
+            "例2: 50‑100。翻牌後3號位的玩家過牌，4號位的玩家過牌，輪到5號位行動時，6號位提前聲明「過牌」。",
             "步驟1:行動回到順序正確的、沒有面對下注的玩家(5號位)。",
             "步驟2:如果5號位的玩家過牌，則行動(過牌)保持不變，6號位玩家的OOT過牌仍然有效。但是，如果5號位的玩家下注(例如300)，則對6號位玩家的行動就從過牌變成下注300。如果行動發生變化，6號位的玩家將擁有所有選項:跟注300、加注到至少600或棄牌。"
         ],
@@ -3959,8 +3959,8 @@ const TDAITEMLIST=[
             "REG:常規玩家(Regular Player)。",
             "RFID:無線射頻識別(Radio Frequency Identification)，植入撲克牌供直播讀取。",
             "ROI:投資報酬率(Return on Investment)，用以追蹤及比較撲克獲利能力的指標。",
-            "TD:錦標賽總監(Tournament Director)。",
-            "TDA:錦標賽總監協會(Tournament Directors Association)。"
+            "TD:賽事總監(Tournament Director)。",
+            "TDA:賽事總監協會(Tournament Directors Association)。"
         ],
         "bodyen": [
             "Game Types",
@@ -4051,7 +4051,7 @@ const TDAITEMLIST=[
             "E1 盲注(位)（blind）: 玩家在看牌前被強制投入的下注、也可指需要支付盲注的位置。",
             "E2 盲注級別（(blind) level）: 賽事中盲注與前注金額所在的級別。隨著賽事進行，盲注級別通常會依時間上升。",
             "F1 默默（silently）: (透過合乎規則的方式)在不說話的情形下進行動作",
-            "F2 聲明（declare）: 透過口頭方式(明確)宣告動作",
+            "F2 聲明（declare）: 透過口頭方式(明確)聲明動作",
             "G1 轉牌（turn card）: 於轉牌圈下注前發出的公共牌",
             "G2 依序（in turn）: 指按照該下注圈規定的正確行動順序輪到玩家動作。翻牌前通常由大盲左側第一位仍在局玩家開始；翻牌後通常由按鈕位左側第一位仍在局玩家開始。",
             "H1 重新買入（rebuy）: 在賽事允許的「重買時段」內，當籌碼歸零或低於規定數量時，於原座位補購籌碼並留在原桌、原座位繼續比賽，不需重新抽座。與「重新入場」不同。",

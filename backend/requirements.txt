@@ -26,6 +26,7 @@ bcrypt==3.2.0
 google-auth==2.35.0
 firebase-admin==7.3.0
 requests==2.32.2
+pywebpush==2.0.3
 
 # Scheduling
 # 「場次即將開始」通知用 (TASK-028)。MIT 授權, 必要相依只有 tzlocal。
@@ -36,3 +37,6 @@ APScheduler==3.11.3
 # Poker / calculation
 eval7==0.1.10
 numpy==2.2.6
+
+# Solver resource monitoring
+psutil==7.2.2

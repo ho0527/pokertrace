@@ -8,6 +8,7 @@ from . import follow
 from . import gto
 from . import hand
 from . import notification
+from . import preflopsolver
 from . import seating
 from . import series
 from . import session
@@ -115,6 +116,10 @@ urlpatterns=[
     re_path(r"^readnotification/(?P<notificationid>[^/]+)$",notification.readnotification,name="readnotification"),
     re_path(r"^readallnotification$",notification.readallnotification,name="readallnotification"),
     re_path(r"^deletenotification/(?P<notificationid>[^/]+)$",notification.deletenotification,name="deletenotification"),
+    re_path(r"^getpushstatus$",notification.getpushstatus,name="getpushstatus"),
+    re_path(r"^savepushsubscription$",notification.savepushsubscription,name="savepushsubscription"),
+    re_path(r"^deletepushsubscription$",notification.deletepushsubscription,name="deletepushsubscription"),
+    re_path(r"^testpushnotification$",notification.testpushnotification,name="testpushnotification"),
     re_path(r"^gettable/(?P<tableid>[^/]+)$",table.gettable,name="gettable"),
     re_path(r"^newtable/(?P<sessionid>[^/]+)$",table.newtable,name="newtable"),
     re_path(r"^edittable/(?P<tableid>[^/]+)$",table.edittable,name="edittable"),
@@ -141,7 +146,13 @@ urlpatterns=[
     re_path(r"^solvehandwinner$",hand.solvehandwinner,name="solvehandwinner"),
     re_path(r"^equity$",hand.equity,name="equity"),
     re_path(r"^solveflop$",gto.solveflop,name="solveflop"),
+    re_path(r"^solvepreflopspot$",gto.solvepreflopspot,name="solvepreflopspot"),
     re_path(r"^solvenextstreet$",gto.solvenextstreet,name="solvenextstreet"),
+    re_path(r"^solvemultiway$",gto.solvemultiway,name="solvemultiway"),
+    re_path(r"^queuepreflopsolve$",preflopsolver.queuepreflopsolve,name="queuepreflopsolve"),
+    re_path(r"^cancelpreflopsolve/(?P<jobid>[a-f0-9]{32})$",preflopsolver.cancelpreflopsolve,name="cancelpreflopsolve"),
+    re_path(r"^resumepreflopsolve/(?P<jobid>[a-f0-9]{32})$",preflopsolver.resumepreflopsolve,name="resumepreflopsolve"),
+    re_path(r"^getpreflopsolve/(?P<jobid>[a-f0-9]{32})$",preflopsolver.getpreflopsolve,name="getpreflopsolve"),
     re_path(r"^newhand/(?P<tableid>[^/]+)$",hand.newhand,name="newhand"),
     re_path(r"^editmyhandcard/(?P<handid>[^/]+)$",hand.editmyhandcard,name="editmyhandcard"),
     re_path(r"^edithand/(?P<handid>[^/]+)$",hand.edithand,name="edithand"),

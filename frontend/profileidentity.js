@@ -14,15 +14,16 @@ function updateprofileidentity(row){
 document.getElementById("showplayerqr").addEventListener("click",function(){
     if(profileidentitydata&&!profileidentitydialog){
         const DIALOG=document.createElement("dialog")
-        DIALOG.className="profileidentitydialog"
+        DIALOG.className="profileidentitydialog profileidentityqr"
         DIALOG.setAttribute("role","dialog")
         DIALOG.setAttribute("aria-label",profileidentitytext("myqr"))
         const TITLE=document.createElement("h2")
         TITLE.textContent=profileidentitytext("myqr")
         const CANVAS=document.createElement("canvas")
         const MATRIX=qrmatrix("PTUSER:"+profileidentitydata["id"],"M")
-        const SCALE=8
-        CANVAS.width=(MATRIX["size"]+8)*SCALE
+        const SCALE=12
+        const MARGIN=2
+        CANVAS.width=(MATRIX["size"]+MARGIN*2)*SCALE
         CANVAS.height=CANVAS.width
         const CONTEXT=CANVAS.getContext("2d")
         CONTEXT.fillStyle="#ffffff"
@@ -31,20 +32,30 @@ document.getElementById("showplayerqr").addEventListener("click",function(){
         for(let y=0;y<MATRIX["size"];y=y+1){
             for(let x=0;x<MATRIX["size"];x=x+1){
                 if(MATRIX["modules"][y][x]){
-                    CONTEXT.fillRect((x+4)*SCALE,(y+4)*SCALE,SCALE,SCALE)
+                    CONTEXT.fillRect((x+MARGIN)*SCALE,(y+MARGIN)*SCALE,SCALE,SCALE)
                 }
             }
         }
         const ID=document.createElement("p")
+        ID.className="profileidentityplayerid"
         ID.textContent=profileidentitydata["playerid"]
         const DESCRIPTION=document.createElement("p")
         DESCRIPTION.textContent=profileidentitytext("qrdesc")
         const CLOSE=document.createElement("input")
         CLOSE.type="button"
-        CLOSE.className="profileidentitybutton"
-        CLOSE.value=TRANSLATE[LANGUAGE]["usernote"]["close"]
+        CLOSE.className="profileidentitybutton profileidentityclose"
+        CLOSE.value="×"
+        CLOSE.setAttribute("aria-label",TRANSLATE[LANGUAGE]["usernote"]["close"])
         CLOSE.addEventListener("click",function(){DIALOG.close()})
-        DIALOG.append(TITLE,CANVAS,ID,DESCRIPTION,CLOSE)
+        DIALOG.addEventListener("click",function(event){
+            if(event.target==DIALOG){
+                const BOUND=DIALOG.getBoundingClientRect()
+                if(event.clientX<BOUND.left||event.clientX>BOUND.right||event.clientY<BOUND.top||event.clientY>BOUND.bottom){
+                    DIALOG.close()
+                }
+            }
+        })
+        DIALOG.append(CLOSE,TITLE,CANVAS,ID,DESCRIPTION)
         document.body.appendChild(DIALOG)
         profileidentitydialog=DIALOG
         ptlockpagescroll()

@@ -19,11 +19,12 @@ from random import Random
 from eval7.xorshift_rand import seed as eval7seed
 
 from gtobackup import backup_existing
+from gtoequity import averageequity, DEFAULTBATCH
 
 RANKS = "AKQJT98765432"
 SUITS = "shdc"
-MC_HU = 15000       # 單挑 equity（建 caller1 範圍用）
-MC_3WAY = 2500      # 三人 share 每手取樣數
+MC_3WAY = 2500      # 三人 share 每手取樣數（這是自己寫的抽樣迴圈，真的有效）
+EQSEEDBASE = 20260812   # 單挑 equity 改用多種子平均，見 gtoequity.py
 MCSEED = 20260709   # 固定種子：eq_3way 的 Random 與 eval7 內建 MC（build_hu_eq）都要種，才真的可重現
 BASEDIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -97,10 +98,19 @@ def rep(l):
 
 # ---- 單挑 equity 快取（每桶：每手 vs jammer 範圍）----
 def build_hu_eq():
+    # eval7 的 iterations 對結果無效（10K/300K/3M 回同一個值，換種子卻差 3.7%），
+    # 所以 MC_HU=15000 給人的準確度印象是假的。改成多種子平均，見 gtoequity.py。
+    # （下面 eq_3way 的抽樣是自己寫的迴圈，本來就是真的取樣，不受這個問題影響。）
     out = {}
+    bucketindex = 0
     for bk, jr in JAMMER.items():
         rng = eval7.HandRange(jr)
-        out[bk] = {l: eval7.py_hand_vs_range_monte_carlo(rep(l), rng, [], MC_HU) for l in HANDS}
+        out[bk] = {}
+        for handindex in range(len(HANDS)):
+            out[bk][HANDS[handindex]] = averageequity(
+                rep(HANDS[handindex]), rng, DEFAULTBATCH,
+                EQSEEDBASE + (bucketindex * len(HANDS) + handindex) * DEFAULTBATCH)
+        bucketindex = bucketindex + 1
         print("  hu-eq cached: %s" % bk, flush=True)
     return out
 

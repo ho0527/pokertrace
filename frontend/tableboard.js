@@ -1111,8 +1111,10 @@ function loadstaffboard(){
 }
 
 function loadboard(){
-	if(!boardsessionid){
-		pttoast(boardtext("nosession","缺少場次 ID"),"error")
+	if(!ptresourceid(boardsessionid)){
+		if(weblsget(WEBLSNAME+"signin")){
+			ptresourceback("ERROR_session_not_found")
+		}
 		return
 	}
 	ajax("GET",AJAXURL+"getsessiontableboard/"+boardsessionid,function(event,data){
@@ -1121,8 +1123,7 @@ function loadboard(){
 			loadstaffboard()
 			return
 		}
-		if(data["data"]=="ERROR_no_permission"){
-			pttoast(boardtext("noperm","沒有權限檢視此看板"),"error")
+		if(ptsessionfeatureback(data["data"],boardsessionid,"#list")){
 			return
 		}
 		if(data["data"]=="ERROR_token_error"||data["data"]=="ERROR_token_not_found"){

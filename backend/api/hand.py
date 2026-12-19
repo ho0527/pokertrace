@@ -3,6 +3,7 @@ import random
 import itertools
 import threading
 import time
+import uuid
 import eval7
 
 from channels.layers import get_channel_layer
@@ -194,7 +195,8 @@ def cancontrolbroadcast(sessionrow,userrow):
 
 
 def sessionhandcount(sessionid):
-	rows=query(SETTING["dbname"],"""SELECT count(*) AS c FROM "hand" h JOIN "table" t ON t."id"=h."tableid" WHERE t."sessionid"=%s AND h."deletetime" IS NULL""",[sessionid],SETTING["dbsetting"])
+	rows=query(SETTING["dbname"],"""SELECT count(*) AS c FROM "hand" h JOIN "table" t ON t."id"=h."tableid"
+		WHERE t."sessionid"=%s AND h."deletetime" IS NULL AND COALESCE(h."exceptiontype",'')<>'quickcapture'""",[sessionid],SETTING["dbsetting"])
 	if rows:
 		return intval(rows[0]["c"])
 	return 0
@@ -487,6 +489,9 @@ def totalpotread(handrow,potrow):
 
 def serializehand(hand,withdetail=True,seatingrow=None,bittingrow=None,communityrow=None,potrow=None,allocationrow=None):
 	item=dict(hand)
+	if hand.get("exceptiontype")=="quickcapture":
+		item.pop("adjustmentsjson",None)
+		item["quickcaptureed"]=True
 	item["handcard"]=jsonval(item.get("handcard"),{})
 	# TASK-037：公共牌與總底池改讀正規化表。呼叫端沒帶進來時自己查一次，
 	# 清單型端點請務必用 loadhanddetailmaps 批次帶入，避免逐手查。
@@ -707,8 +712,10 @@ def advancehandcount(sessionrow):
 
 @api_view(["GET"])
 def gethandcontext(request,tableid):
-	ensurehandcolumns()
-	ensuretimebanktables()
+	quickcaptureed=request.GET.get("quickcapture")=="1"
+	if not quickcaptureed:
+		ensurehandcolumns()
+		ensuretimebanktables()
 	userrow,errresp=getrequestuser(request)
 	if errresp:
 		return errresp
@@ -720,6 +727,39 @@ def gethandcontext(request,tableid):
 	access=sessionaccess(sessionrow,userrow)
 	if not canreadsessionhands(sessionrow,userrow,access):
 		return errorresponse("ERROR_no_permission")
+	if quickcaptureed:
+		if not access["canrecord"]:
+			return errorresponse("ERROR_no_permission")
+		from .timer import readlevels,readruntime
+		schedule=readlevels(sessionrow["id"],True)
+		configrow=query(SETTING["dbname"],"""SELECT "autostartbytime" FROM "sessiontimerconfig" WHERE "sessionid"=%s AND "deletetime" IS NULL""",[sessionrow["id"]],SETTING["dbsetting"])
+		autostarted=boolval(configrow[0]["autostartbytime"]) if configrow else False
+		level={}
+		levellist=[]
+		currentlevelindex=None
+		if schedule:
+			runtime=readruntime(sessionrow,0,0,schedule,autostarted,True)
+			index=max(0,min(intval(runtime.get("currentIndex")),len(schedule)-1))
+			level=next((item for item in schedule[index:] if item.get("sb") and item.get("bb")),{})
+			if not level:
+				level=next((item for item in reversed(schedule[:index]) if item.get("sb") and item.get("bb")),{})
+			number=0
+			for idx,item in enumerate(schedule):
+				if item.get("sb") and item.get("bb"):
+					number=number+1
+					levellist.append({"number": number,"index": idx,"smallblind": item.get("sb"),"bigblind": item.get("bb"),"ante": item.get("ante")})
+					if item is level and currentlevelindex is None:
+						currentlevelindex=idx
+		game=quickcapturegame(sessionrow)
+		return Response({"success": True,"data": {
+			"quickcaptureversion": 2,
+			"table": {"no": tablerow.get("no"),"selfseating": tablerow.get("selfseating") or 1},
+			"session": {"name": sessionrow.get("name"),"antemode": sessionrow.get("antemode")},
+			"game": game,"userid": userrow["id"],
+			"timerlevel": {"smallblind": level.get("sb"),"bigblind": level.get("bb"),"ante": level.get("ante")},
+			"levellist": levellist,
+			"currentlevelindex": currentlevelindex
+		}},status.HTTP_200_OK)
 	tables=query(SETTING["dbname"],"""SELECT "id","no","token" FROM "table" WHERE "sessionid"=%s AND "deletetime" IS NULL ORDER BY "no" ASC,"id" ASC""",[sessionrow["id"]],SETTING["dbsetting"])
 	latestrow=query(SETTING["dbname"],"""SELECT*FROM "hand" WHERE "tableid"=%s AND "deletetime" IS NULL AND "recordtype"!='quickhand' ORDER BY "createtime" DESC,"id" DESC LIMIT 1""",[tableid],SETTING["dbsetting"])
 	latesthand=latestrow[0] if latestrow else None
@@ -813,14 +853,14 @@ def savetimebank(request,tableid):
 
 
 def latesthandidmap(tableids):
-	# 每桌最新一筆紀錄（不分 recordtype），用來判斷哪一筆能刪／能改籌碼；不受列表的篩選條件影響
+	# 個人速記不參與共用手牌的順序。
 	result={}
 	seen=set()
 	for tid in tableids or []:
 		if tid is None or tid in seen:
 			continue
 		seen.add(tid)
-		latestrow=query(SETTING["dbname"],"""SELECT "id" FROM "hand" WHERE "tableid"=%s AND "deletetime" IS NULL ORDER BY "createtime" DESC,"id" DESC LIMIT 1""",[tid],SETTING["dbsetting"])
+		latestrow=query(SETTING["dbname"],"""SELECT "id" FROM "hand" WHERE "tableid"=%s AND "deletetime" IS NULL AND COALESCE("exceptiontype",'')<>'quickcapture' ORDER BY "createtime" DESC,"id" DESC LIMIT 1""",[tid],SETTING["dbsetting"])
 		if latestrow:
 			result[tid]=latestrow[0]["id"]
 	return result
@@ -840,8 +880,23 @@ def gethandlist(request,tableid):
 	access=sessionaccess(sessionrow,userrow)
 	if not canreadsessionhands(sessionrow,userrow,access):
 		return errorresponse("ERROR_no_permission")
+	if request.GET.get("quickcapture")=="1":
+		capturerow=query(SETTING["dbname"],"""SELECT "id","createtime","adjustmentsjson" FROM "hand"
+			WHERE "tableid"=%s AND "userid"=%s AND "exceptiontype"='quickcapture' AND "deletetime" IS NULL
+			ORDER BY "createtime" DESC,"id" DESC""",[tablerow["id"],userrow["id"]],SETTING["dbsetting"],errorredacted=True)
+		if capturerow is None:
+			return errorresponse("ERROR_database_error")
+		capturelist=[]
+		for capture in capturerow:
+			payload=jsonval(capture["adjustmentsjson"],{})
+			capturelist.append({"id": capture["id"],"createtime": handtime(capture["createtime"]),
+				"cards": (payload.get("fieldlist") or {}).get("cards",""),
+				"reviewed": (payload.get("review") or {}).get("reviewed",False)})
+		return Response({"success": True,"data": capturelist},status.HTTP_200_OK)
 	params=[sessionrow["id"]]
 	where=["h.\"deletetime\" IS NULL","t.\"sessionid\"=%s"]
+	where.append("(COALESCE(h.\"exceptiontype\",'')<>'quickcapture' OR h.\"userid\"=%s)")
+	params.append(userrow["id"])
 	targettable=request.GET.get("tableid") or tableid
 	if targettable:
 		where.append("h.\"tableid\"=%s")
@@ -906,6 +961,7 @@ def getsessionhandlist(request,sessionid):
 		return errorresponse("ERROR_no_permission")
 	params=[sessionid]
 	where=["h.\"deletetime\" IS NULL","t.\"sessionid\"=%s"]
+	where.append("COALESCE(h.\"exceptiontype\",'')<>'quickcapture'")
 	seatno=request.GET.get("seatno")
 	if seatno:
 		where.append("EXISTS(SELECT 1 FROM \"handseating\" hs WHERE hs.\"handid\"=h.\"id\" AND hs.\"seatno\"=%s AND hs.\"deletetime\" IS NULL)")
@@ -957,6 +1013,7 @@ def getbroadcasthandlist(request,sessionid):
 			JOIN "table" t ON t."id"=h."tableid"
 			LEFT JOIN "user" u ON u."id"=h."userid"
 			WHERE h."deletetime" IS NULL AND t."sessionid"=%s
+			AND COALESCE(h."exceptiontype",'')<>'quickcapture'
 			ORDER BY h."createtime" ASC,h."id" ASC
 			LIMIT %s
 		""",[sessionid,releasedcount],SETTING["dbsetting"])
@@ -964,6 +1021,7 @@ def getbroadcasthandlist(request,sessionid):
 	else:
 		params=[sessionid]
 		where=["h.\"deletetime\" IS NULL","t.\"sessionid\"=%s"]
+		where.append("COALESCE(h.\"exceptiontype\",'')<>'quickcapture'")
 		if delay>0:
 			# 固定延遲: 只回傳建立時間已超過延遲分鐘數的手牌, 場內即時、場外延後
 			#
@@ -1036,6 +1094,7 @@ def getbroadcastcontrol(request,sessionid):
 		FROM "hand" h
 		JOIN "table" t ON t."id"=h."tableid"
 		WHERE h."deletetime" IS NULL AND t."sessionid"=%s
+		AND COALESCE(h."exceptiontype",'')<>'quickcapture'
 		ORDER BY h."createtime" ASC,h."id" ASC
 	""",[sessionid],SETTING["dbsetting"])
 	hands=[]
@@ -1122,8 +1181,14 @@ def gethand(request,handid):
 	access=sessionaccess(sessionrow[0],userrow)
 	if not canreadsessionhands(sessionrow[0],userrow,access):
 		return errorresponse("ERROR_no_permission")
+	if row[0].get("exceptiontype")=="quickcapture":
+		if row[0]["userid"]!=userrow["id"]:
+			return errorresponse("ERROR_no_permission")
+		item=serializehand(row[0],False,communityrow=[],potrow=[],allocationrow=[])
+		item["quickcapture"]=jsonval(row[0].get("adjustmentsjson"),{})
+		return Response({"success": True,"data": item},status.HTTP_200_OK)
 	item=serializehand(row[0])
-	latestrow=query(SETTING["dbname"],"""SELECT "id" FROM "hand" WHERE "tableid"=%s AND "deletetime" IS NULL ORDER BY "createtime" DESC,"id" DESC LIMIT 1""",[row[0]["tableid"]],SETTING["dbsetting"])
+	latestrow=query(SETTING["dbname"],"""SELECT "id" FROM "hand" WHERE "tableid"=%s AND "deletetime" IS NULL AND COALESCE("exceptiontype",'')<>'quickcapture' ORDER BY "createtime" DESC,"id" DESC LIMIT 1""",[row[0]["tableid"]],SETTING["dbsetting"])
 	item["islatest"]=bool(latestrow) and str(latestrow[0]["id"])==str(handid)
 	item["myseatno"]=None
 	item["myhandcard"]={}
@@ -2683,6 +2748,143 @@ def equity(request):
 		return errorresponse("ERROR_request_data_type_error") 
 
 
+def quickcapturegame(sessionrow):
+	gamerow=query(SETTING["dbname"],"""SELECT "code","name" FROM "gametype" WHERE "id"=%s AND "deletetime" IS NULL""",
+		[sessionrow.get("gametypeid")],SETTING["dbsetting"])
+	if gamerow:
+		return dict(gamerow[0])
+	return {"code": "HE","name": ""}
+
+
+def normalizequickcapture(data):
+	if not isinstance(data,dict) or not isinstance(data.get("fieldlist"),dict):
+		return None
+	fieldsize={"smallblind": 10,"bigblind": 10,"ante": 10,"playercount": 2,"position": 12,
+		"cards": 40,"stack": 40,"thought": 3000,"result": 120,"showdown": 120}
+	for index in range(4):
+		fieldsize["street"+str(index)]=240
+		if index:
+			fieldsize["board"+str(index)]=40
+	fieldlist={}
+	for key,limit in fieldsize.items():
+		value=data["fieldlist"].get(key,"")
+		if not isinstance(value,str) or len(value)>limit:
+			return None
+		fieldlist[key]=value.strip()
+	for key in ["smallblind","bigblind","ante","playercount"]:
+		value=fieldlist[key]
+		if value and (not value.isascii() or not value.isdigit() or int(value)>2147483647):
+			return None
+	rivals=data.get("rivals",{})
+	actionlist=data.get("actionlist")
+	if not isinstance(rivals,dict) or len(rivals)>9 or not isinstance(actionlist,list) or len(actionlist)!=4:
+		return None
+	count=int(fieldlist["playercount"] or 0)
+	if fieldlist["playercount"] and not max(2,len(rivals)+1)<=count<=10:
+		return None
+	rivallist={}
+	for key,rival in rivals.items():
+		if not key.startswith("rival") or not key[5:].isascii() or not key[5:].isdigit() or len(key)>12 or not isinstance(rival,dict):
+			return None
+		item={}
+		for field,limit in {"label": 40,"position": 12,"stack": 40,"read": 160,"cards": 40}.items():
+			value=rival.get(field,"")
+			if not isinstance(value,str) or len(value)>limit:
+				return None
+			item[field]=value.strip()
+		rivallist[key]=item
+	rivalnumber=data.get("rivalnumber")
+	if type(rivalnumber)!=int or not max([0]+[int(key[5:]) for key in rivallist])<=rivalnumber<=9999999:
+		return None
+	normalizedactions=[]
+	for street in actionlist:
+		if not isinstance(street,list) or len(street)>80:
+			return None
+		actions=[]
+		for action in street:
+			if not isinstance(action,dict):
+				return None
+			seat=action.get("seat")
+			kind=action.get("action")
+			amount=action.get("amount","")
+			if not isinstance(seat,str) or (seat!="hero" and seat not in rivallist):
+				return None
+			if kind not in ["過牌","下注","跟注","加注到","棄牌","全下"] or not isinstance(amount,str) or len(amount)>40:
+				return None
+			actions.append({"seat": seat,"action": kind,"amount": amount.strip()})
+		normalizedactions.append(actions)
+	if not (any(fieldlist[key] for key in fieldlist if key not in ["smallblind","bigblind","ante"]) or any(normalizedactions)
+		or any(rival[key] for rival in rivallist.values() for key in ["position","stack","read","cards"])):
+		return None
+	return {"fieldlist": fieldlist,"rivals": rivallist,"actionlist": normalizedactions,"review": {},"rivalnumber": rivalnumber}
+
+
+def normalizequickcapturereview(review):
+	if not isinstance(review,dict):
+		return None
+	normalizedreview={}
+	for key,limit in {"analysis": 3000,"range": 2000,"mental": 2000,"lesson": 2000}.items():
+		value=review.get(key,"")
+		if not isinstance(value,str) or len(value)>limit:
+			return None
+		normalizedreview[key]=value.strip()
+	if type(review.get("reviewed",False))!=bool:
+		return None
+	normalizedreview["reviewed"]=review.get("reviewed",False)
+	return normalizedreview
+
+
+def persistquickcapture(data,tablerow,sessionrow,userrow,hand):
+	capture=normalizequickcapture(data)
+	if capture is None:
+		return errorresponse("ERROR_request_data_type_error")
+	fieldlist=capture["fieldlist"]
+	smallblind=int(fieldlist["smallblind"] or 0)
+	bigblind=int(fieldlist["bigblind"] or 0)
+	ante=int(fieldlist["ante"] or 0)
+	bigblindante=0
+	if sessionrow.get("antemode")!="ante":
+		bigblindante=ante
+		ante=0
+	clock=nowtime()
+	if hand is not None:
+		handid=hand["id"]
+		saved=query(SETTING["dbname"],"""UPDATE "hand" SET "adjustmentsjson"=(%s::jsonb || jsonb_build_object('review',COALESCE("adjustmentsjson"::jsonb->'review','{}'::jsonb)))::text,
+			"smallblind"=%s,"bigblind"=%s,"bigblindante"=%s,"ante"=%s,"updatetime"=%s
+			WHERE "id"=%s AND "userid"=%s AND "exceptiontype"='quickcapture' AND "deletetime" IS NULL""",
+			[json.dumps(capture),smallblind,bigblind,bigblindante,ante,clock,handid,userrow["id"]],SETTING["dbsetting"],errorredacted=True)
+		if not saved:
+			return errorresponse("ERROR_database_error")
+	else:
+		try:
+			token="QS"+uuid.UUID(data.get("clientkey","")).hex
+		except (ValueError,AttributeError,TypeError):
+			return errorresponse("ERROR_request_data_type_error")
+		tableid=tablerow["id"]
+		gamecode=str(quickcapturegame(sessionrow).get("code") or "").upper()
+		if gamecode not in ["HE","HOLDEM","HOLD'EM","NLH","NLHE"]:
+			return errorresponse("ERROR_request_data_type_error")
+		tablegame=normalizehandgametype("HE")
+		transactionresult=querytransaction(SETTING["dbname"],[
+			["SELECT pg_advisory_xact_lock(hashtext(%s))",[token]],
+			["""WITH added AS (
+				INSERT INTO "hand"("token","userid","tableid","dealerseat","selfseating","gametype","smallblind","bigblind","bigblindante","ante","adjustmentsjson","recordtype","exceptiontype","createtime","updatetime")
+				SELECT %s,%s,%s,0,%s,%s,%s,%s,%s,%s,%s,'quickhand','quickcapture',%s,%s
+				WHERE NOT EXISTS (SELECT 1 FROM "hand" WHERE "token"=%s AND "userid"=%s AND "tableid"=%s AND "exceptiontype"='quickcapture')
+				RETURNING "id"
+			)
+			SELECT "id" FROM added
+			UNION ALL SELECT "id" FROM "hand" WHERE "token"=%s AND "userid"=%s AND "tableid"=%s AND "exceptiontype"='quickcapture' AND "deletetime" IS NULL
+			LIMIT 1""",
+			[token,userrow["id"],tableid,intval(tablerow.get("selfseating") or 1,1),tablegame,smallblind,bigblind,bigblindante,ante,json.dumps(capture),
+				clock,clock,token,userrow["id"],tableid,token,userrow["id"],tableid]]
+		],SETTING["dbsetting"],errorredacted=True)
+		if not transactionresult or not transactionresult[1]:
+			return errorresponse("ERROR_database_error")
+		handid=transactionresult[1][0]["id"]
+	return Response({"success": True,"data": {"id": handid}},status.HTTP_200_OK)
+
+
 @api_view(["POST"])
 def newhand(request,tableid):
 	ensurehandcolumns()
@@ -2701,6 +2903,8 @@ def newhand(request,tableid):
 		data=json.loads(request.body)
 	except Exception as error:
 		return errorresponse("ERROR_request_data_not_found")
+	if isinstance(data,dict) and "quickcapture" in data:
+		return persistquickcapture(data["quickcapture"],tablerow,sessionrow,userrow,None)
 	return persisthand(data,tablerow,sessionrow,userrow,access,None)
 
 
@@ -2754,6 +2958,8 @@ def persisthand(data,tablerow,sessionrow,userrow,access,edithandid):
 		return errorresponse(requestdata["error"])
 	data=requestdata["data"]
 	recordtype=data.get("recordtype") or "hand"
+	if data.get("exceptiontype")=="quickcapture":
+		return errorresponse("ERROR_request_data_type_error")
 	if recordtype not in ("hand","quickhand","stackadjustment","brokenhand"):
 		return errorresponse("ERROR_request_data_type_error")
 	if "quicknetchange" in data and recordtype!="quickhand":
@@ -3107,9 +3313,30 @@ def edithand(request,handid):
 		data=json.loads(request.body)
 	except Exception as error:
 		return errorresponse("ERROR_request_data_not_found")
+	if not isinstance(data,dict):
+		return errorresponse("ERROR_request_data_type_error")
+	if hand.get("exceptiontype")=="quickcapture":
+		if hand["userid"]!=userrow["id"] or not access["canrecord"]:
+			return errorresponse("ERROR_no_permission")
+		if "quickcapturereview" in data:
+			review=normalizequickcapturereview(data["quickcapturereview"])
+			if review is None or "quickcapture" in data:
+				return errorresponse("ERROR_request_data_type_error")
+			saved=query(SETTING["dbname"],"""UPDATE "hand" SET "adjustmentsjson"=jsonb_set("adjustmentsjson"::jsonb,'{review}',%s::jsonb)::text,"updatetime"=%s
+				WHERE "id"=%s AND "userid"=%s AND "exceptiontype"='quickcapture' AND "deletetime" IS NULL""",
+				[json.dumps(review),nowtime(),handid,userrow["id"]],SETTING["dbsetting"],errorredacted=True)
+			if not saved:
+				return errorresponse("ERROR_database_error")
+			return Response({"success": True,"data": {"id": hand["id"]}},status.HTTP_200_OK)
+		tablerow,sessionfull=gettableandsession(hand["tableid"])
+		if not tablerow or not sessionfull:
+			return errorresponse("ERROR_table_not_found")
+		return persistquickcapture(data.get("quickcapture"),tablerow,sessionfull,userrow,hand)
+	if "quickcapture" in data or "quickcapturereview" in data:
+		return errorresponse("ERROR_request_data_type_error")
 	# 只有最新一手能整手重寫；舊手牌一旦改籌碼會污染後面手牌的起始碼量，因此只允許改不影響籌碼的欄位。
 	# 例外：快速手牌（quickhand）為獨立紀錄、不與其他手牌連動，任何時候都可整手重寫（含籌碼）。
-	latestrow=query(SETTING["dbname"],"""SELECT "id" FROM "hand" WHERE "tableid"=%s AND "deletetime" IS NULL ORDER BY "createtime" DESC,"id" DESC LIMIT 1""",[hand["tableid"]],SETTING["dbsetting"])
+	latestrow=query(SETTING["dbname"],"""SELECT "id" FROM "hand" WHERE "tableid"=%s AND "deletetime" IS NULL AND COALESCE("exceptiontype",'')<>'quickcapture' ORDER BY "createtime" DESC,"id" DESC LIMIT 1""",[hand["tableid"]],SETTING["dbsetting"])
 	islatest=bool(latestrow) and str(latestrow[0]["id"])==str(handid)
 	isquickhand=hand.get("recordtype")=="quickhand"
 	if (islatest or isquickhand) and "seatinglist" in data:
@@ -3150,10 +3377,18 @@ def deletehand(request,handid):
 	access=sessionaccess(sessionrow[0],userrow)
 	if not (hand["userid"]==userrow["id"] or access["canunifiedrecord"]):
 		return errorresponse("ERROR_no_permission")
+	if hand.get("exceptiontype")=="quickcapture":
+		if hand["userid"]!=userrow["id"]:
+			return errorresponse("ERROR_no_permission")
+		saved=query(SETTING["dbname"],"""UPDATE "hand" SET "deletetime"=%s WHERE "id"=%s AND "userid"=%s AND "deletetime" IS NULL""",
+			[nowtime(),handid,userrow["id"]],SETTING["dbsetting"],errorredacted=True)
+		if not saved:
+			return errorresponse("ERROR_database_error")
+		return Response({"success": True,"data": ""},status.HTTP_200_OK)
 	# 只允許刪除同桌最新一筆紀錄；刪掉中間的會讓後面手牌的起始碼量對不上而錯亂。
 	# 例外：快速手牌（quickhand）為獨立紀錄、不與其他手牌連動，任何一筆都可刪除。
 	if hand.get("recordtype")!="quickhand":
-		latestrow=query(SETTING["dbname"],"""SELECT "id" FROM "hand" WHERE "tableid"=%s AND "deletetime" IS NULL ORDER BY "createtime" DESC,"id" DESC LIMIT 1""",[hand["tableid"]],SETTING["dbsetting"])
+		latestrow=query(SETTING["dbname"],"""SELECT "id" FROM "hand" WHERE "tableid"=%s AND "deletetime" IS NULL AND COALESCE("exceptiontype",'')<>'quickcapture' ORDER BY "createtime" DESC,"id" DESC LIMIT 1""",[hand["tableid"]],SETTING["dbsetting"])
 		if not (latestrow and str(latestrow[0]["id"])==str(handid)):
 			return errorresponse("ERROR_only_latest_hand_deletable")
 	# 還原 persisthand 自動寫入的淘汰連動：依寫入條件反推「這一手造成淘汰」的座位

@@ -24,10 +24,25 @@
 				</div>
 			</div>
 
+			<section class="mb-6 rounded-[28px] bg-zinc-900 p-6 md:p-8" aria-labelledby="pushsettingtitle">
+				<div class="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+					<div class="min-w-0">
+						<h2 class="text-lg font-extrabold text-white" id="pushsettingtitle">裝置通知</h2>
+						<p class="mt-2 text-sm leading-7 text-zinc-400" id="pushsettinghint">即使 PokerTrace 沒有開啟，也能收到重要場次通知。</p>
+						<p class="mt-2 text-xs text-zinc-500" id="pushsettingstatus" role="status" aria-live="polite">正在檢查這台裝置…</p>
+					</div>
+					<div class="flex shrink-0 flex-wrap gap-2">
+						<input type="button" class="min-h-12 cursor-pointer rounded-2xl bg-emerald-600 px-5 text-sm font-bold text-white transition hover:bg-emerald-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-500 disabled:cursor-not-allowed disabled:opacity-40" id="pushenable" value="開啟裝置通知" disabled>
+						<input type="button" class="hidden min-h-12 cursor-pointer rounded-2xl border border-zinc-700 bg-zinc-800 px-5 text-sm font-bold text-zinc-100 transition hover:bg-zinc-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-500 disabled:cursor-not-allowed disabled:opacity-40" id="pushtest" value="傳送測試通知">
+						<input type="button" class="hidden min-h-12 cursor-pointer rounded-2xl border border-zinc-700 bg-zinc-800 px-5 text-sm font-bold text-rose-300 transition hover:bg-zinc-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-500 disabled:cursor-not-allowed disabled:opacity-40" id="pushdisable" value="關閉這台裝置">
+					</div>
+				</div>
+			</section>
+
 			<div class="mb-6 flex flex-wrap gap-2">
 				<input type="text" class="min-h-12 flex-1 rounded-2xl border border-zinc-700 bg-zinc-800 px-4 text-[15px] text-white outline-none transition focus:border-emerald-400 focus:ring-4 focus:ring-emerald-500/15" id="notifkeyword" placeholder="搜尋標題或內容" maxlength="100">
 				<input type="button" class="min-h-12 inline-flex cursor-pointer items-center justify-center rounded-2xl border border-zinc-700 bg-zinc-800 px-6 text-sm font-bold text-white transition hover:border-emerald-400" data-entersubmit id="searchnotif" value="搜尋">
-				<select class="min-h-12 rounded-2xl border border-zinc-700 bg-zinc-800 px-4 text-[15px] text-white outline-none transition focus:border-emerald-400 focus:ring-4 focus:ring-emerald-500/15" id="notiflimitselect" aria-label="每頁筆數">
+				<select class="min-h-12 rounded-2xl border border-zinc-700 bg-zinc-800 px-4 text-[15px] text-white outline-none transition focus:border-emerald-400 focus:ring-4 focus:ring-emerald-500/15" data-i18n-aria-label="notificationpage.pagesizelabel" id="notiflimitselect" aria-label="每頁筆數">
 					<option value="10">10</option>
 					<option value="20" selected>20</option>
 					<option value="50">50</option>

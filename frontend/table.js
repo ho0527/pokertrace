@@ -1,5 +1,5 @@
 let id=getget("id")
-let tablesessionid=0
+let tablesessionid=getget("sessionid")
 let tablefirstdealerplace=1
 let tableselfseating=1
 let tablehands=[]
@@ -108,10 +108,9 @@ function applytablelanguage(){
 	settabletext("#tableoverviewhandsummary",tabletext("overviewhandsummary"))
 	settabletext("#tabledescriptiontitle",tabletext("descriptiontitle"))
 	settabletext("#tablemaxseatlabel",tabletext("maxseat"))
-	settabletext("#tablemaxseat6",tabletext("seat6"))
-	settabletext("#tablemaxseat8",tabletext("seat8"))
-	settabletext("#tablemaxseat9",tabletext("seat9"))
-	settabletext("#tablemaxseat10",tabletext("seat10"))
+	for(let seatoption=2;seatoption<=10;seatoption=seatoption+1){
+		settabletext("#tablemaxseat"+seatoption,tabletext("seatn").replace("{n}",seatoption))
+	}
 	settabletext("#tablefirstdealerlabel",tabletext("firstdealer"))
 	settabletext("#tableselfseatlabel",tabletext("selfseat"))
 	settabletext("#tablelockedseattitle",tabletext("lockedseattitle"))
@@ -349,12 +348,113 @@ function renderoverviewhandcards(){
 	`,false)
 }
 
-ajax("GET",AJAXURL+"gettable/"+id,function(event,data){
+function quickchangeformat(value){
+	let amount=Math.round(Number(value)||0)
+	let formatted=new Intl.NumberFormat().format(Math.abs(amount))
+	if(amount>0){
+		return "+"+formatted
+	}
+	if(amount<0){
+		return "-"+formatted
+	}
+	return "0"
+}
+
+function renderquickhandplayersummary(rows){
+	let playerlist={}
+	for(let i=0;i<rows.length;i=i+1){
+		let hand=rows[i]
+		if(hand["recordtype"]!="quickhand"){
+			continue
+		}
+		let netchangelist=hand["quicknetchange"]
+		if(typeof netchangelist=="string"){
+			netchangelist=json(netchangelist)
+		}
+		if(!netchangelist||typeof netchangelist!="object"||Array.isArray(netchangelist)){
+			continue
+		}
+		let seatinglist=hand["seatingdata"]||[]
+		for(let seatkey in netchangelist){
+			let seatno=parseInt(seatkey)
+			let result=Number(netchangelist[seatkey])
+			if(isNaN(seatno)||!Number.isSafeInteger(result)){
+				continue
+			}
+			let seat=null
+			for(let j=0;j<seatinglist.length;j=j+1){
+				if(Number(seatinglist[j]["seatno"])==seatno){
+					seat=seatinglist[j]
+					break
+				}
+			}
+			let name=seat&&seat["name"]?seat["name"]:tabletext("seat")+" "+seatno
+			let identity="seat:"+seatno+":"+name
+			if(seat&&seat["sessionplayerid"]){
+				identity="sessionplayer:"+seat["sessionplayerid"]
+			}else if(seat&&seat["userid"]){
+				identity="user:"+seat["userid"]
+			}
+			if(!Object.prototype.hasOwnProperty.call(playerlist,identity)){
+				playerlist[identity]={ "name":name,"seatno":seatno,"count":0,"net":0 }
+			}
+			playerlist[identity]["count"]=playerlist[identity]["count"]+1
+			playerlist[identity]["net"]=playerlist[identity]["net"]+result
+			if(seatno<playerlist[identity]["seatno"]){
+				playerlist[identity]["seatno"]=seatno
+			}
+		}
+	}
+	let aggregatedlist=[]
+	for(let identity in playerlist){
+		aggregatedlist.push(playerlist[identity])
+	}
+	aggregatedlist.sort(function(first,second){
+		if(first["seatno"]==second["seatno"]){
+			return first["name"].localeCompare(second["name"])
+		}
+		return first["seatno"]-second["seatno"]
+	})
+	let html=""
+	for(let i=0;i<aggregatedlist.length;i=i+1){
+		let player=aggregatedlist[i]
+		let detail=tabletext("quickhandplayerrow").replace("{count}",String(player["count"])).replace("{seat}",String(player["seatno"]))
+		html=html+`<div class="flex min-w-0 items-center justify-between gap-3 rounded-xl border border-zinc-700 bg-zinc-900/70 px-3 py-2"><div class="min-w-0"><div class="truncate text-sm font-bold text-zinc-100">${safehtml(player["name"])}</div><div class="text-xs text-zinc-500">${safehtml(detail)}</div></div><div class="shrink-0 font-bold ${player["net"]<0?"text-red-300":"text-emerald-300"}">${quickchangeformat(player["net"])}</div></div>`
+	}
+	if(!html){
+		html=`<div class="py-2 text-sm text-zinc-500">${tabletext("quickhandplayerempty")}</div>`
+	}
+	innerhtml("#quickhandplayersummarylist",html,false)
+}
+
+function loadtable(){
+	if(!ptresourceid(id)){
+		if(weblsget(WEBLSNAME+"signin")){
+			pttablefeatureback("ERROR_table_not_found",null,tablesessionid)
+		}
+		return
+	}
+	ajax("GET",AJAXURL+"gettable/"+id,applytabledata,null,[
+		["Authorization","Bearer "+weblsget(WEBLSNAME+"token")]
+	],{
+		"loadingtarget": "main"
+	})
+}
+
+function applytabledata(event,data){
 	if(data["success"]){
 		let row=data["data"]
 
 		date=row["starttime"].split("T")[0]
 		tablesessionid=row["sessionid"]
+		ptshowresourceback()
+		domgetid("newhand").href="newedithand.html?tableid="+id+"&sessionid="+tablesessionid
+		if(domgetid("quickhand")){
+			domgetid("quickhand").href="quickhand.html?tableid="+id+"&sessionid="+tablesessionid
+		}
+		if(domgetid("stackadjust")){
+			domgetid("stackadjust").href="stackadjust.html?tableid="+id+"&sessionid="+tablesessionid
+		}
 		tablefirstdealerplace=parseInt(row["firstdealerplace"])||1
 		tableselfseating=parseInt(row["selfseating"])||1
 		tablelinkuser=row["linkuser"]?true:false
@@ -411,15 +511,14 @@ ajax("GET",AJAXURL+"gettable/"+id,function(event,data){
 			event.preventDefault()
 			href("session.html?id="+row["sessionid"]+"#1")
 		})
+		loadhandlist()
+		connecthandws()
 	}else{
-		pttoast(tabletext("sessionnotfound"),"error")
-		href("sessionlist.html")
+		if(!pttablefeatureback(data["data"],null,tablesessionid)){
+			pttoast(data["data"]||tabletext("sessionnotfound"),"error")
+		}
 	}
-},null,[
-	["Authorization","Bearer "+weblsget(WEBLSNAME+"token")]
-],{
-	loadingtarget: "main"
-})
+}
 
 onsubmit("#settingform",function(element,event){
 	event.preventDefault()
@@ -449,14 +548,6 @@ onsubmit("#settingform",function(element,event){
 		["Authorization","Bearer "+weblsget(WEBLSNAME+"token")]
 	])
 })
-
-domgetid("newhand").href="newedithand.html?tableid="+id
-if(domgetid("quickhand")){
-	domgetid("quickhand").href="quickhand.html?tableid="+id
-}
-if(domgetid("stackadjust")){
-	domgetid("stackadjust").href="stackadjust.html?tableid="+id
-}
 
 function cardtext(hand){
 	let recordtype=hand["recordtype"]||"hand"
@@ -582,7 +673,7 @@ function rendercardgroup(cards,label){
 }
 
 function handdetailurl(hand){
-	return "handdetail.html?id="+hand["id"]+"&tableid="+hand["tableid"]+"&sort="+tablehandsortdir
+	return "handdetail.html?id="+hand["id"]+"&tableid="+hand["tableid"]+"&sessionid="+tablesessionid+"&from=table&sort="+tablehandsortdir
 }
 
 function actioninvestmap(hand){
@@ -799,11 +890,11 @@ function rendertablehandlist(){
 		if(hand["canedit"]){
 			// 籌碼校正紀錄要用 stackadjust.html 編輯（newedithand 會把它存成普通手牌）；最新一筆可改籌碼，非最新一筆只能改備註，由該頁判斷
 			// 快速手牌為獨立紀錄，用 quickhand.html 編輯（可自由改籌碼、不與其他手牌連動）
-			let editurl=`newedithand.html?tableid=${hand["tableid"]}&handid=${hand["id"]}`
+			let editurl=`newedithand.html?tableid=${hand["tableid"]}&handid=${hand["id"]}&sessionid=${tablesessionid}`
 			if(hand["recordtype"]=="stackadjustment"){
-				editurl=`stackadjust.html?tableid=${hand["tableid"]}&handid=${hand["id"]}`
+				editurl=`stackadjust.html?tableid=${hand["tableid"]}&handid=${hand["id"]}&sessionid=${tablesessionid}`
 			}else if(hand["recordtype"]=="quickhand"){
-				editurl=`quickhand.html?tableid=${hand["tableid"]}&handid=${hand["id"]}`
+				editurl=`quickhand.html?tableid=${hand["tableid"]}&handid=${hand["id"]}&sessionid=${tablesessionid}`
 			}
 			actions=actions+`<a class="text-sky-300 hover:underline mr-2" href="${editurl}">${tabletext("edit")}</a>`
 		}
@@ -811,6 +902,9 @@ function rendertablehandlist(){
 			actions=actions+`<input type="button" class="deletehand text-red-300 hover:underline" data-id="${hand["id"]}" value="${tabletext("delete")}">`
 		}
 		let detailurl=handdetailurl(hand)
+		if(hand["quickcaptureed"]){
+			detailurl="quickhand.html?tableid="+hand["tableid"]+"&handid="+hand["id"]+"&sessionid="+tablesessionid
+		}
 		html=html+`
 			<tr class="handrow border-t border-zinc-700 hover:bg-zinc-700 cursor-pointer" data-url="${detailurl}">
 				<td class="relative py-2 px-2">${i+1}<a href="${detailurl}" class="rowlink absolute inset-0 z-10"></a></td>
@@ -818,8 +912,8 @@ function rendertablehandlist(){
 				<td class="relative py-2 px-2">${safehtml(hand["selfseating"]||"-")}<a href="${detailurl}" class="rowlink absolute inset-0 z-10"></a></td>
 				<td class="relative py-2 px-2">${safehtml(hand["playername"]||"-")}<a href="${detailurl}" class="rowlink absolute inset-0 z-10"></a></td>
 				<td class="relative py-2 px-2">${hand["smallblind"]||0}/${hand["bigblind"]||0} (${hand["ante"]||hand["bigblindante"]||0})<a href="${detailurl}" class="rowlink absolute inset-0 z-10"></a></td>
-				<td class="relative py-2 px-2">${cardtext(hand)}<a href="${detailurl}" class="rowlink absolute inset-0 z-10"></a></td>
-				<td class="relative py-2 px-2 ${0<=result?"text-green-400":"text-red-400"} font-bold">${0<=result?"+":""}${result}<a href="${detailurl}" class="rowlink absolute inset-0 z-10"></a></td>
+				<td class="relative py-2 px-2">${cardtext(hand)}${hand["recordtype"]=="quickhand"?`<div class="mt-1"><span class="rounded-full border border-sky-400/30 bg-sky-400/10 px-2 py-0.5 text-[10px] font-bold text-sky-200">${tabletext("quickhandrecordbadge")}</span></div>`:""}<a href="${detailurl}" class="rowlink absolute inset-0 z-10"></a></td>
+				<td class="relative py-2 px-2 ${0<=result?"text-green-400":"text-red-400"} font-bold">${hand["quickcaptureed"]?"—":(0<=result?"+":"")+result}<a href="${detailurl}" class="rowlink absolute inset-0 z-10"></a></td>
 				<td class="relative py-2 px-2 text-xs text-zinc-400">${safehtml(hand["creatorname"]||"-")}<br>${safehtml(hand["createtime"]||"")}<a href="${detailurl}" class="rowlink absolute inset-0 z-10"></a></td>
 				<td class="py-2 px-2" data-stop="true">${actions}</td>
 			</tr>
@@ -889,6 +983,7 @@ function loadhandlist(){
 		}
 		let rows=data["data"]||[]
 		tablehands=rows
+		renderquickhandplayersummary(tablehands)
 		renderstats(tablehands,"tablestatscards")
 		renderoverviewhandcards()
 		tablehandpage=1
@@ -970,8 +1065,7 @@ function connecthandws(){
 }
 
 bindhandfilters()
-loadhandlist()
-setTimeout(connecthandws,300)
+loadtable()
 
 // 玩家頁籤動態座位與莊家設定
 function tableauthheaders(){

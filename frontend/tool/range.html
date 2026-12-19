@@ -26,6 +26,7 @@
 		<div id="navigationbar"></div>
 
 		<div class="mx-auto w-full max-w-6xl px-4 py-6 md:py-8">
+			<!-- TASK-124 變體 D：站台外殼（eyebrow、h1）＋單一工作台外框。所有既有 id 都保留，JS 綁定不變。 -->
 			<div class="mb-6 flex items-end justify-between gap-3">
 				<div>
 					<p class="mb-2 text-[13px] font-bold uppercase tracking-[0.16em] text-emerald-400">Tools</p>
@@ -35,203 +36,237 @@
 				<a href="toollist.html" class="rounded-2xl bg-zinc-800 px-4 py-2 text-sm font-bold text-zinc-100 transition hover:bg-zinc-700" id="back">回上一頁</a>
 			</div>
 
-			<details class="mb-6 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-4" id="gtoguide">
-				<summary class="cursor-pointer text-sm font-extrabold text-emerald-300" id="gtoguidetitle">使用說明（點開）</summary>
-				<div class="mt-3" id="gtoguidebody"></div>
-			</details>
+			<div class="rangeshell">
 
-			<div class="mb-6 flex flex-wrap gap-2" id="gtostreetrow">
-				<input type="button" class="gtoopt" data-i18n-value="gtopage.street_preflop" data-gtostreet="preflop" value="翻前">
-				<input type="button" class="gtoopt" data-i18n-value="gtopage.street_flop" data-gtostreet="flop" value="翻後">
-				<span class="self-center text-xs text-zinc-500" id="gtostreetnote">轉牌／河牌：在「翻後」載入後於攤牌處往下抽</span>
-			</div>
-
-			<div id="gtostreetpreflop">
-				<!-- 層 1：情境摘要列（mockup 變體 A）。七排控制收成一行 chip，點哪一顆才展開哪一組。 -->
-				<section class="rounded-[28px] border border-zinc-800 bg-gradient-to-b from-zinc-900/95 to-zinc-950/95 p-5 shadow-[0_24px_60px_rgba(0,0,0,0.22)] md:p-6">
-					<div class="gtoscenariobar" id="gtoscenariobar"></div>
-					<div class="gtocontrolgrid gtocontrolcollapsed" id="gtocontrolgrid">
-						<div class="gtocontrolrow" id="gtorowstructure">
-							<div class="gtocontrollabel" id="gtostructurelabel">下注結構</div>
-							<div class="gtooptrow" id="gtostructure"></div>
-						</div>
-						<div class="gtocontrolrow" id="gtorowgametype">
-							<div class="gtocontrollabel" id="gtogametypelabel">遊戲類型</div>
-							<div class="gtooptrow" id="gtogametype"></div>
-						</div>
-						<div class="gtocontrolrow" id="gtorowtabletype">
-							<div class="gtocontrollabel" id="gtotabletypelabel">人數</div>
-							<div class="gtooptrow" id="gtotabletype"></div>
-						</div>
-						<div class="gtocontrolrow" id="gtorowspot">
-							<div class="gtocontrollabel" id="gtospotlabel">情境</div>
-							<div class="gtooptrow" id="gtospot"></div>
-						</div>
-						<div class="gtocontrolrow" id="gtorowstack">
-							<div class="gtocontrollabel" id="gtostacklabel">有效籌碼</div>
-							<div class="gtooptrow" id="gtostack"></div>
-						</div>
-						<div class="gtocontrolrow" id="gtoanterow">
-							<div class="gtocontrollabel" id="gtoantelabel">Ante</div>
-							<div class="gtooptrow" id="gtoante"></div>
-						</div>
-						<div class="gtocontrolrow" id="gtorowpos">
-							<div class="gtocontrollabel" id="gtoposlabel">Hero 位置</div>
-							<div class="gtooptrow" id="gtopos"></div>
-						</div>
+				<!-- 參考範圍 -->
+				<div id="gtostreetpreflop">
+					<div class="rangecontext">
+						<div class="gtoscenariobar" id="gtoscenariobar"></div>
+						<input type="button" class="rangesettingbutton" data-i18n-value="gtopage.setting_open" id="gtosettingopen" value="⚙ 設定">
+						<details class="rangeguide" id="gtoguide">
+							<summary id="gtoguidetitle">使用說明</summary>
+							<div class="rangeguidebody" id="gtoguidebody"></div>
+						</details>
 					</div>
-					<div class="mt-3 text-sm text-zinc-300" id="gtosummary">-</div>
-				</section>
 
-				<!-- 層 2：對戰樹（mockup 變體 C）。從控制卡片裡抽出來獨立成卡，當這一頁的主軸。 -->
-				<section class="mt-6 rounded-[28px] border border-zinc-800 bg-gradient-to-b from-zinc-900/95 to-zinc-950/95 p-6 shadow-[0_24px_60px_rgba(0,0,0,0.22)] md:p-8" id="gtotreepanel" style="display:none">
-					<div class="flex flex-wrap items-center justify-between gap-2">
-						<div class="text-lg font-extrabold text-zinc-100" id="gtotreetitle">對戰樹</div>
-						<div class="flex gap-2">
-							<input type="button" class="gtotreectl" id="gtotreeback" value="上一步">
-							<input type="button" class="gtotreectl" id="gtotreereset" value="重設">
+					<!-- 行動線：原本收在底部折疊的對戰樹，改成工作台頂部的主要導覽 -->
+					<section class="rangeactionbar gtotreepanel" id="gtotreepanel">
+						<div class="rangeactionhead">
+							<div class="rangeactiontitle" id="gtotreetitle">對戰樹</div>
+							<div class="rangeactioncontrol">
+								<input type="button" class="gtotreectl" id="gtotreeback" value="上一步">
+								<input type="button" class="gtotreectl" id="gtotreereset" value="重設">
+							</div>
 						</div>
+						<div class="rangeactionstrip" id="gtotreestrip"></div>
+						<div class="rangeactionstatus" id="gtotreestatus">-</div>
+						<div class="rangeactionchoice" id="gtotreeactions"></div>
+						<div class="rangeactionline" id="gtotreeline"></div>
+						<label class="rangeperseat" id="gtoperseattoggle">
+							<input type="checkbox" id="gtoperseat"> <span id="gtoperseatlabel">每座位不同籌碼（MTT，chip-EV 參考）</span>
+						</label>
+						<div class="rangeperseatrow" id="gtoperseatrow"></div>
+					</section>
+					<div class="rangesummary" id="gtosummary">-</div>
+
+					<div class="rangebody">
+						<div class="rangemain">
+							<div class="rangemainhead">
+								<div class="rangemaintitle" id="gtogridtitle">起手牌矩陣</div>
+								<div class="rangemainstat">
+									<span id="gtopercentlabel">出手佔比</span>
+									<span class="rangemainpercent" id="gtopercent">-</span>
+									<span class="rangemaincombo" id="gtocombos">-</span>
+								</div>
+							</div>
+							<div class="gtogridempty" id="gtogridempty"></div>
+							<!-- 矩陣自己橫捲，整頁不橫捲。格子最小 32px。 -->
+							<div class="gtogridwrap">
+								<div class="rangegrid" id="gtogrid"></div>
+							</div>
+						</div>
+						<aside class="rangeinspector">
+							<div class="rangeinspectortitle" id="gtodetailtitle">手牌詳情</div>
+							<div class="rangeinspectordetail" id="gtodetail"></div>
+							<div class="rangeinspectortitle" id="gtolegendtitle">動作圖例</div>
+							<div class="rangeinspectorlegend" id="gtolegend"></div>
+						</aside>
 					</div>
-					<div class="mt-1 text-xs text-zinc-500" id="gtotreehint">沿翻前順序選每位玩家的動作；一旦有人全下，後面就改成跟注/棄牌。矩陣顯示「目前行動者」的範圍。</div>
-					<div class="mt-3 flex flex-wrap gap-1.5" id="gtotreestrip"></div>
-					<div class="mt-3 text-sm font-bold text-emerald-300" id="gtotreestatus">-</div>
-					<div class="mt-3 flex flex-wrap gap-2" id="gtotreeactions"></div>
-					<div class="mt-3 flex flex-wrap gap-1.5" id="gtotreeline"></div>
-					<label class="mt-4 flex items-center gap-2 border-t border-zinc-800 pt-4 text-sm font-bold text-zinc-300 cursor-pointer" id="gtoperseattoggle">
-						<input type="checkbox" id="gtoperseat"> <span id="gtoperseatlabel">每座位不同籌碼（MTT，chip-EV 參考）</span>
-					</label>
-					<div class="mt-2 flex flex-wrap gap-2" id="gtoperseatrow" style="display:none"></div>
-				</section>
 
-				<div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
-					<section class="rounded-[28px] border border-zinc-800 bg-gradient-to-b from-zinc-900/95 to-zinc-950/95 p-6 shadow-[0_24px_60px_rgba(0,0,0,0.22)]">
-						<div class="flex items-center justify-between">
-							<div class="text-lg font-extrabold" id="gtogridtitle">起手牌矩陣</div>
-							<div class="text-sm text-zinc-400"><span id="gtopercentlabel">出手佔比</span>：<span id="gtopercent" class="font-mono font-extrabold text-emerald-400">-</span></div>
+					<!-- 策略審閱提示：資料審閱筆記，只給管理員（permission>=4）看 -->
+					<section class="gtopreaudit" id="gtopreaudit" role="note" hidden>
+						<div class="gtopreauditheader">
+							<div>
+								<div class="gtopreaudittitle" id="gtopreaudittitle">13 項策略審閱提示</div>
+								<p class="gtopreauditnote" id="gtopreauditnote">這些是策略資料合理性與模型假設檢查，需人工策略審閱；單獨出現不代表已證明出貨資料計算錯誤。</p>
+								<p class="gtopreauditnote" id="gtopreauditpassed">B1 已通過：BB 跟注最大 0.0025 bb／起手，SB 全下最大 0.0011 bb／起手。</p>
+							</div>
+							<span class="gtopreauditcount" id="gtopreauditcount">13 項</span>
 						</div>
-						<div class="mt-1 text-right text-xs text-zinc-500"><span id="gtocombos">-</span></div>
-						<div class="gtogridempty" id="gtogridempty" style="display:none"></div>
-						<!-- 矩陣自己橫捲，整頁不橫捲。格子最小 32px（原本 375px 下只有 22px）。 -->
-						<div class="gtogridwrap"><div id="gtogrid" class="grid gap-[2px]" style="grid-template-columns:repeat(13,minmax(0,1fr))"></div></div>
-						<div class="mt-2 text-xs text-zinc-500" id="gtosuitednote">右上三角為同花（s），左下為不同花（o），對角線為口袋對。點格子看詳情。</div>
+						<p class="gtopreauditrelated" aria-live="polite" id="gtopreauditrelated">-</p>
+						<details class="gtopreauditdetails">
+							<summary id="gtopreauditdetailtitle">查看 6 類提示</summary>
+							<ul class="gtopreauditlist">
+								<li><span class="gtopreauditcode">A1 · 6</span><span id="gtopreauditA1"></span></li>
+								<li><span class="gtopreauditcode">A2 · 1</span><span id="gtopreauditA2"></span></li>
+								<li><span class="gtopreauditcode">A3 · 1</span><span id="gtopreauditA3"></span></li>
+								<li><span class="gtopreauditcode">A4 · 1</span><span id="gtopreauditA4"></span></li>
+								<li><span class="gtopreauditcode">A5 · 3</span><span id="gtopreauditA5"></span></li>
+								<li><span class="gtopreauditcode">B2 · 1</span><span id="gtopreauditB2"></span></li>
+							</ul>
+						</details>
+					</section>
+				</div>
+
+				<!-- 翻後求解 -->
+				<div class="rangepane" id="gtostreetflop">
+					<p class="rangepanelead" id="fssubtitle">-</p>
+					<span class="rangepanelead" id="gtostreetnote">轉牌／河牌：在「翻後」載入後於攤牌處往下抽</span>
+
+					<section class="rangepanesection">
+						<div class="rangepanesectiontitle" id="fslibtitle">預先算好的策略庫</div>
+						<div class="gtocontrolrow">
+							<div class="gtocontrollabel" id="fslibgametypelabel">遊戲類型</div>
+							<div class="gtooptrow" id="fslibgametype"></div>
+						</div>
+						<div class="gtocontrolrow mt-3">
+							<div class="gtocontrollabel" id="fslibopenerlabel">開池方位置</div>
+							<div class="gtooptrow" id="fslibopenerrow"></div>
+						</div>
+						<div class="gtocontrolrow mt-3">
+							<div class="gtocontrollabel" id="fslibscenariolabel">對位</div>
+							<div class="gtooptrow" id="fslibscenariorow"></div>
+						</div>
+						<div class="gtocontrolrow mt-3">
+							<div class="gtocontrollabel" id="fslibboardlabel">翻牌</div>
+							<div id="fslibboardcards"></div>
+						</div>
+						<div class="mt-2 text-xs text-zinc-500" id="fslibhint">-</div>
 					</section>
 
-					<div class="flex flex-col gap-6">
-						<section class="rounded-[28px] border border-zinc-800 bg-gradient-to-b from-zinc-900/95 to-zinc-950/95 p-5">
-							<div class="mb-3 text-sm font-extrabold text-zinc-200" id="gtolegendtitle">動作圖例</div>
-							<div id="gtolegend" class="flex flex-col gap-2"></div>
-						</section>
-						<section class="rounded-[28px] border border-zinc-800 bg-gradient-to-b from-zinc-900/95 to-zinc-950/95 p-5">
-							<div class="mb-3 text-sm font-extrabold text-zinc-200" id="gtodetailtitle">手牌詳情</div>
-							<div id="gtodetail"></div>
-						</section>
+					<details class="rangepanesection" id="fsadvanced" open>
+						<summary class="rangepanesectiontitle cursor-pointer" id="fsadvancedtitle">自己輸入範圍即時求解（多人池、overbet、再加注全下）</summary>
+						<div class="mt-4 grid grid-cols-1 gap-5 lg:grid-cols-2">
+							<div>
+								<div class="mb-2 text-sm font-bold text-zinc-300"><span id="fsboardlabel">翻牌</span></div>
+								<div id="fsboard"></div>
+								<input type="button" class="mt-2 gtotreectl" id="fsrandom" value="隨機翻牌">
+							</div>
+							<div class="grid grid-cols-2 gap-4">
+								<div>
+									<div class="mb-2 text-sm font-bold text-zinc-300" id="fspotlabel">底池</div>
+									<input type="number" class="w-full rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm" id="fspot" min="1" inputmode="numeric" value="10">
+								</div>
+								<div>
+									<div class="mb-2 text-sm font-bold text-zinc-300" id="fsstacklabel">有效後手籌碼</div>
+									<input type="number" class="w-full rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm" id="fsstack" min="0" inputmode="numeric" value="30">
+								</div>
+							</div>
+						</div>
+
+						<div class="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+							<div>
+								<div class="mb-2 text-sm font-bold text-zinc-300"><span id="fsooplabel">OOP 範圍（先行動）</span></div>
+								<textarea class="w-full rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm font-mono" id="fsooprange" rows="2"></textarea>
+							</div>
+							<div>
+								<div class="mb-2 text-sm font-bold text-zinc-300"><span id="fsiplabel">IP 範圍（後行動）</span></div>
+								<textarea class="w-full rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm font-mono" id="fsiprange" rows="2"></textarea>
+							</div>
+						</div>
+
+						<div class="mt-4" id="fsthirdwrap">
+							<div class="mb-2 text-sm font-bold text-zinc-300"><span id="fsthirdlabel">背景玩家範圍（多人池，選填）</span></div>
+							<div id="fsbglist">
+								<textarea class="fsbgrange w-full rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm font-mono" id="fsthirdrange" rows="2"></textarea>
+							</div>
+							<div class="mt-2 space-y-2" id="fsbgextra"></div>
+							<div class="mt-2 flex items-center gap-3">
+								<input type="button" class="rounded-lg border border-zinc-600 bg-zinc-800 px-3 py-1 text-sm text-zinc-200 hover:bg-zinc-700" id="fsbgadd" value="＋ 加一家">
+								<span class="text-xs text-zinc-500" id="fsbgcount"></span>
+							</div>
+						</div>
+
+						<div class="mt-4 flex flex-wrap items-end gap-4">
+							<div class="fsbetsizewrap">
+								<div class="mb-2 text-sm font-bold text-zinc-300" id="fsbetlabel">下注尺寸</div>
+								<div class="fsbetsizerow" id="fsbetsizes"></div>
+							</div>
+							<input type="button" class="ml-auto rounded-2xl bg-emerald-500 px-6 py-3 text-sm font-extrabold text-zinc-950 transition hover:bg-emerald-600" id="fssolve" value="求解">
+						</div>
+						<div class="mt-2 text-xs text-zinc-500" id="fshint">-</div>
+					</details>
+
+					<div class="rangefsresult" id="fsresult">
+						<div class="rangepanesection">
+							<div class="flex items-center justify-between text-sm font-bold">
+								<span class="text-sky-300">OOP EV <span class="font-mono" id="fsevoop">-</span></span>
+								<span class="text-rose-300"><span class="font-mono" id="fsevip">-</span> EV IP</span>
+							</div>
+							<div class="mt-2 flex h-3 overflow-hidden rounded-full bg-zinc-800">
+								<div class="rangeevbar h-full bg-sky-500" id="fsevbar"></div>
+							</div>
+							<div class="mt-2 text-xs font-bold text-amber-400 hidden" id="fsmultiwarn"></div>
+
+							<div class="mt-5" id="fswizard"></div>
+
+							<div id="fsmatrixwrap">
+								<div class="rangegrid mt-3" id="fsgrid"></div>
+								<div class="mt-3 flex flex-wrap gap-3" id="fslegend"></div>
+								<div class="mt-2 text-xs text-zinc-500" id="fssuitednote">右上同花、左下不同花、對角對子。點格子看 EV；格子顏色＝動作頻率；灰色＝不在範圍。</div>
+								<div class="mt-3" id="fsdetail"></div>
+							</div>
+						</div>
+						<div class="rangemeta" id="fsdisclaimer">-</div>
 					</div>
 				</div>
-
-				<div class="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-500">
-					<span id="gtoversionlabel">資料版本</span>：<span id="gtoversionvalue" class="font-mono text-zinc-400">-</span>
-				</div>
-				<div class="mt-2 text-xs text-zinc-500" id="gtodisclaimer">-</div>
 			</div>
+		</div>
 
-			<div id="gtostreetflop" style="display:none">
-				<p class="mb-4 text-sm text-zinc-400" id="fssubtitle">-</p>
 
-				<section class="mb-6 rounded-[28px] border border-zinc-800 bg-gradient-to-b from-zinc-900/95 to-zinc-950/95 p-6 shadow-[0_24px_60px_rgba(0,0,0,0.22)]">
-					<div class="mb-3 text-sm font-extrabold text-zinc-200" id="fslibtitle">預先算好的策略庫</div>
-					<div class="gtocontrolrow">
-						<div class="gtocontrollabel" id="fslibgametypelabel">遊戲類型</div>
-						<div class="gtooptrow" id="fslibgametype"></div>
+		<!-- TASK-124：情境設定燈箱。控制列原本在頁面上靠 chip 一組組展開，改成一次全部攤開在燈箱裡 -->
+		<div class="rangemodal" data-ptnotoolstate id="gtosettingmodal" role="dialog" aria-modal="true" aria-labelledby="gtosettingtitle" hidden>
+			<div class="rangemodalpanel">
+				<div class="rangemodalhead">
+					<div class="rangemodaltitle" data-i18n="gtopage.setting_title" id="gtosettingtitle">情境設定</div>
+					<div class="rangemodalaction">
+						<input type="button" class="rangemodalcopy" data-i18n-value="gtopage.setting_copylink" id="gtosettingcopy" value="複製設定連結">
+						<input type="button" class="rangemodalclose" data-i18n-value="gtopage.setting_close" id="gtosettingclose" value="完成">
 					</div>
-					<div class="gtocontrolrow mt-3">
-						<div class="gtocontrollabel" id="fslibopenerlabel">開池方位置</div>
-						<div class="gtooptrow" id="fslibopenerrow"></div>
+				</div>
+				<div class="gtocontrolgrid gtocontrolcollapsed" id="gtocontrolgrid">
+					<div class="gtocontrolrow" id="gtorowstructure">
+						<div class="gtocontrollabel" id="gtostructurelabel">下注結構</div>
+						<div class="gtooptrow" id="gtostructure"></div>
 					</div>
-					<div class="gtocontrolrow mt-3">
-						<div class="gtocontrollabel" id="fslibscenariolabel">對位</div>
-						<div class="gtooptrow" id="fslibscenariorow"></div>
+					<div class="gtocontrolrow" id="gtorowgametype">
+						<div class="gtocontrollabel" id="gtogametypelabel">遊戲類型</div>
+						<div class="gtooptrow" id="gtogametype"></div>
 					</div>
-					<div class="gtocontrolrow mt-3">
-						<div class="gtocontrollabel" id="fslibboardlabel">翻牌</div>
-						<div id="fslibboardcards"></div>
+					<div class="gtocontrolrow" id="gtorowrangeversion">
+						<div class="gtocontrollabel" id="gtorangeversionlabel">範圍版本</div>
+						<div class="gtooptrow" id="gtorangeversion"></div>
 					</div>
-					<div class="mt-2 text-xs text-zinc-500" id="fslibhint">-</div>
-				</section>
-
-				<details open class="rounded-[28px] border border-zinc-800 bg-gradient-to-b from-zinc-900/95 to-zinc-950/95 p-6 shadow-[0_24px_60px_rgba(0,0,0,0.22)] md:p-8" id="fsadvanced">
-					<summary class="cursor-pointer text-sm font-extrabold text-zinc-200" id="fsadvancedtitle">自己輸入範圍即時求解（多人池、overbet、再加注全下）</summary>
-					<div class="mt-4 grid grid-cols-1 gap-5 lg:grid-cols-2">
-						<div>
-							<div class="mb-2 text-sm font-bold text-zinc-300"><span id="fsboardlabel">翻牌</span></div>
-							<div id="fsboard"></div>
-							<input type="button" class="mt-2 gtotreectl" id="fsrandom" value="隨機翻牌">
-						</div>
-						<div class="grid grid-cols-2 gap-4">
-							<div>
-								<div class="mb-2 text-sm font-bold text-zinc-300" id="fspotlabel">底池</div>
-								<input type="number" id="fspot" value="10" min="1" inputmode="numeric" class="w-full rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm">
-							</div>
-							<div>
-								<div class="mb-2 text-sm font-bold text-zinc-300" id="fsstacklabel">有效後手籌碼</div>
-								<input type="number" id="fsstack" value="30" min="0" inputmode="numeric" class="w-full rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm">
-							</div>
-						</div>
+					<div class="gtocontrolrow" id="gtorowtabletype">
+						<div class="gtocontrollabel" id="gtotabletypelabel">人數</div>
+						<div class="gtooptrow" id="gtotabletype"></div>
 					</div>
-
-					<div class="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
-						<div>
-							<div class="mb-2 text-sm font-bold text-zinc-300"><span id="fsooplabel">OOP 範圍（先行動）</span></div>
-							<textarea id="fsooprange" rows="2" class="w-full rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm font-mono"></textarea>
-						</div>
-						<div>
-							<div class="mb-2 text-sm font-bold text-zinc-300"><span id="fsiplabel">IP 範圍（後行動）</span></div>
-							<textarea id="fsiprange" rows="2" class="w-full rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm font-mono"></textarea>
-						</div>
+					<div class="gtocontrolrow" id="gtorowstack">
+						<div class="gtocontrollabel" id="gtostacklabel">有效籌碼</div>
+						<div class="gtooptrow" id="gtostack"></div>
 					</div>
-
-					<div class="mt-4" id="fsthirdwrap">
-						<div class="mb-2 text-sm font-bold text-zinc-300"><span id="fsthirdlabel">背景玩家範圍（多人池，選填）</span></div>
-						<div id="fsbglist">
-							<textarea id="fsthirdrange" rows="2" class="fsbgrange w-full rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm font-mono"></textarea>
-						</div>
-						<div id="fsbgextra" class="mt-2 space-y-2"></div>
-						<div class="mt-2 flex items-center gap-3">
-							<input type="button" id="fsbgadd" class="rounded-lg border border-zinc-600 bg-zinc-800 px-3 py-1 text-sm text-zinc-200 hover:bg-zinc-700" value="＋ 加一家">
-							<span id="fsbgcount" class="text-xs text-zinc-500"></span>
-						</div>
+					<div class="gtocontrolrow" id="gtorowspot">
+						<div class="gtocontrollabel" id="gtospotlabel">情境</div>
+						<div class="gtooptrow" id="gtospot"></div>
 					</div>
-
-					<div class="mt-4 flex flex-wrap items-end gap-4">
-						<div class="fsbetsizewrap">
-							<div class="mb-2 text-sm font-bold text-zinc-300" id="fsbetlabel">下注尺寸</div>
-							<div class="fsbetsizerow" id="fsbetsizes"></div>
-						</div>
-						<input type="button" class="ml-auto rounded-2xl bg-emerald-500 px-6 py-3 text-sm font-extrabold text-zinc-950 transition hover:bg-emerald-600" id="fssolve" value="求解">
+					<div class="gtocontrolrow" id="gtoanterow">
+						<div class="gtocontrollabel" id="gtoantelabel">Ante</div>
+						<div class="gtooptrow" id="gtoante"></div>
 					</div>
-					<div class="mt-2 text-xs text-zinc-500" id="fshint">-</div>
-				</details>
-
-				<div id="fsresult" style="display:none">
-					<div class="mt-6 rounded-[28px] border border-zinc-800 bg-gradient-to-b from-zinc-900/95 to-zinc-950/95 p-6">
-						<div class="flex items-center justify-between text-sm font-bold">
-							<span class="text-sky-300">OOP EV <span id="fsevoop" class="font-mono">-</span></span>
-							<span class="text-rose-300"><span id="fsevip" class="font-mono">-</span> EV IP</span>
-						</div>
-						<div class="mt-2 flex h-3 overflow-hidden rounded-full bg-zinc-800">
-							<div id="fsevbar" class="h-full bg-sky-500" style="width:50%"></div>
-						</div>
-						<div class="mt-2 text-xs font-bold text-amber-400 hidden" id="fsmultiwarn"></div>
-
-						<div class="mt-5" id="fswizard"></div>
-
-						<div id="fsmatrixwrap">
-							<div id="fsgrid" class="mt-3 grid gap-[2px]" style="grid-template-columns:repeat(13,minmax(0,1fr))"></div>
-							<div class="mt-3 flex flex-wrap gap-3" id="fslegend"></div>
-							<div class="mt-2 text-xs text-zinc-500" id="fssuitednote">右上同花、左下不同花、對角對子。點格子看 EV；格子顏色＝動作頻率；灰色＝不在範圍。</div>
-							<div id="fsdetail" class="mt-3"></div>
-						</div>
+					<div class="gtocontrolrow" id="gtorowpos">
+						<div class="gtocontrollabel" id="gtoposlabel">Hero 位置</div>
+						<div class="gtooptrow" id="gtopos"></div>
 					</div>
-					<div class="mt-3 text-xs text-zinc-500" id="fsdisclaimer">-</div>
 				</div>
 			</div>
 		</div>
