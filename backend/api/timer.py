@@ -786,6 +786,45 @@ def finalizetimerpendingplaces(sessionid,overwrite=False):
 			place=registeredcount-i
 			query(SETTING["dbname"],f"""UPDATE "sessiontimerplayer" SET "place"=%s,"updatetime"=NOW() WHERE "id"=%s""",[place,row[i]["id"]],SETTING["dbsetting"])
 
+def eliminatetimerplayer(sessionid,sessionplayerid):
+	"""淘汰一位玩家：時間、名次、離座。計時器頁與牌桌頁共用，兩邊的名次規則才不會不同。
+
+	截止報名後才寫名次（目前還在場的人數），截止前只記時間、之後由 finalizetimerpendingplaces 補。
+	回傳是否成功。eliminatedtime 用 nowtime()（本地），見 AGENTS.md「時間欄」。
+	"""
+	place=None
+	if timerregclosed(sessionid,True):
+		finalizetimerpendingplaces(sessionid)
+		place=linkedcounts(sessionid)[0]
+	now=nowtime()
+	result=querytransaction(SETTING["dbname"],[
+		["""
+			INSERT INTO "sessiontimerplayer"("sessionid","sessionplayerid","userid","status","eliminatedtime","place","outtableid","outseatno","createtime","updatetime")
+			SELECT "sessionid","id","userid",'eliminated',%s,%s,"tableid","seatno",%s,%s FROM "sessionplayer" WHERE "id"=%s AND "sessionid"=%s
+			ON CONFLICT ("sessionid","sessionplayerid")
+			DO UPDATE SET "status"='eliminated',"eliminatedtime"=EXCLUDED."eliminatedtime","place"=EXCLUDED."place","outtableid"=EXCLUDED."outtableid","outseatno"=EXCLUDED."outseatno","deletetime"=NULL,"updatetime"=EXCLUDED."updatetime"
+		""",[now,place,now,now,sessionplayerid,sessionid]],
+		["""UPDATE "sessionplayer" SET "tableid"=NULL,"seatno"=NULL,"updatetime"=%s WHERE "id"=%s""",[now,sessionplayerid]]
+	],SETTING["dbsetting"])
+	return result is not None
+
+def revivetimerplayersql(sessionid,sessionplayerid):
+	"""把淘汰的玩家改回在場的 SQL（復原淘汰、再入場共用）。
+
+	他被淘汰之後才出局的人，名次都是在「少他一個」的情況下算的，所以各往後退一名；
+	不整批重算，因為主辦者可能手動改過名次。
+	"""
+	return [
+		["""
+			UPDATE "sessiontimerplayer" tp SET "place"=tp."place"+1,"updatetime"=%s
+			FROM "sessiontimerplayer" me
+			WHERE me."sessionid"=%s AND me."sessionplayerid"=%s AND me."status"='eliminated' AND me."place" IS NOT NULL AND me."deletetime" IS NULL
+			  AND tp."sessionid"=me."sessionid" AND tp."id"<>me."id" AND tp."status"='eliminated' AND tp."deletetime" IS NULL
+			  AND tp."place"<me."place" AND me."eliminatedtime"<=tp."eliminatedtime"
+		""",[nowtime(),sessionid,sessionplayerid]],
+		["""UPDATE "sessiontimerplayer" SET "status"='active',"eliminatedtime"=NULL,"place"=NULL,"deletetime"=NULL,"updatetime"=%s WHERE "sessionid"=%s AND "sessionplayerid"=%s""",[nowtime(),sessionid,sessionplayerid]]
+	]
+
 def timerregclosed(sessionid,statechecked=False):
 	row=query(SETTING["dbname"],f"""SELECT*FROM "sessiontimer" WHERE "sessionid"=%s AND "deletetime" IS NULL""",[sessionid],SETTING["dbsetting"])
 	if statechecked:
@@ -1634,15 +1673,11 @@ try:
 			return errorresponse("ERROR_timer_player_not_found")
 		row=row[0]
 		if action=="eliminate":
-			counts=linkedcounts(sessionid)
-			place=None
-			if timerregclosed(sessionid,True):
-				finalizetimerpendingplaces(sessionid)
-				place=counts[0]
-			query(SETTING["dbname"],f"""UPDATE "sessiontimerplayer" SET "status"='eliminated',"eliminatedtime"=NOW(),"place"=%s,"updatetime"=NOW() WHERE "id"=%s""",[place,timerplayerid],SETTING["dbsetting"])
-			query(SETTING["dbname"],f"""UPDATE "sessionplayer" SET "tableid"=NULL,"seatno"=NULL,"updatetime"=NOW() WHERE "id"=%s""",[row["sessionplayerid"]],SETTING["dbsetting"])
+			if not eliminatetimerplayer(sessionid,row["sessionplayerid"]):
+				return errorresponse("ERROR_database_error")
 		elif action=="restore":
-			query(SETTING["dbname"],f"""UPDATE "sessiontimerplayer" SET "status"='active',"eliminatedtime"=NULL,"place"=NULL,"updatetime"=NOW() WHERE "id"=%s""",[timerplayerid],SETTING["dbsetting"])
+			if querytransaction(SETTING["dbname"],revivetimerplayersql(sessionid,row["sessionplayerid"]),SETTING["dbsetting"]) is None:
+				return errorresponse("ERROR_database_error")
 		elif action=="place":
 			place=None
 			if str(data.get("place") or "").strip()!="":

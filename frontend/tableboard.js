@@ -124,7 +124,7 @@ function openstaffassignmodal(tableid){
 				<div class="text-lg font-semibold text-white">${boardstafftext("assigntitle2","指派值班員工")}</div>
 				<input type="button" class="closeboardstaff text-zinc-400 hover:text-white" value="×">
 			</div>
-			<div class="text-sm text-zinc-400 mb-4">${boardstafftext("assigndesc","選一位員工到這張桌。原本在別桌的會自動換過來；還沒打卡的會順便打上班卡。")}</div>
+			<div class="text-sm text-zinc-400 mb-4">${boardstafftext("assigndesc","選一位員工到這張桌。原本在別桌的會自動換過來；還沒上班或正在休息的人不能排。")}</div>
 			${searchhtml}
 			<div class="grid grid-cols-1 gap-2 max-h-[50vh] overflow-y-auto" id="boardstaffoptionlist">${optionhtml}</div>
 			<div class="hidden py-4 text-center text-sm text-zinc-500" id="boardstaffmodalempty">${boardstafftext("filterempty","這個條件沒有符合的員工")}</div>
@@ -181,7 +181,7 @@ function sendstaffassign(tableid,staffuserid,replaceed){
 			return
 		}
 		ptremovescrollcover(domgetid("boardstaffmodal"))
-		pttoast(data["data"]["autoclockined"]?boardstafftext("assignokclock","已上桌，並自動打了上班卡"):boardstafftext("assignok2","已上桌"),"success")
+		pttoast(boardstafftext("assignok2","已上桌"),"success")
 		loadboard()
 	},str({
 		"staffuserid": int(staffuserid),
@@ -226,9 +226,8 @@ function boardrolelabel(role){
 	return role||"-"
 }
 
-// 找出「我」在這場的那一列。員工自己可以選桌 —— 上桌／下桌只是**紀錄什麼時候坐下、
-// 什麼時候離開**，不是需要主管核准的管理動作，所以不該卡在 canmanage 後面。
-// 後端本來就放行（staffworkoperate 有 self 那一條），卡住的一直是前端。
+// 找出「我」在這場的那一列，只用來標示「我」。上桌與下桌一律由助理以上安排，
+// 員工不能自己上下桌（2026-12-23 使用者定案，取代先前的自行選桌）。
 function boardselfstaff(){
 	if(!boardstaffdata){
 		return null
@@ -419,7 +418,7 @@ function renderboardstaffpanel(){
 		if(boardstaffdata["canmanage"]&&!item["ontableed"]){
 			actionhtml=`<span class="text-xs text-zinc-600">${boardstafftext("picktablehint","從桌卡指派")}</span>`
 		}
-		if(item["ontableed"]){
+		if(boardstaffdata["canmanage"]&&item["ontableed"]){
 			actionhtml=`<input type="button" class="boardstaffpanelrelease cursor-pointer text-xs text-zinc-400 hover:text-rose-300" data-tablestaffid="${boardescape(item["tablestaffid"])}" value="${boardstafftext("leavetable","下桌")}">`
 		}
 		rowhtml=rowhtml+`
@@ -511,16 +510,11 @@ function tablestaffhtml(table){
 	}
 	let selfstaff=boardselfstaff()
 	let list=(boardstaffdata["tablemap"]||{})[String(table["id"])]||[]
-	let selfontableed=false
 	let rowhtml=""
 	for(let i=0;i<list.length;i=i+1){
 		let selfrowed=selfstaff&&String(list[i]["staffuserid"])==String(selfstaff["staffuserid"])
-		if(selfrowed){
-			selfontableed=true
-		}
 		let releasehtml=""
-		// 能管的人可以讓任何人下桌；員工自己**只能讓自己下桌**
-		if(boardstaffdata["canmanage"]||selfrowed){
+		if(boardstaffdata["canmanage"]){
 			releasehtml="<input type=\"button\" class=\"boardstaffrelease shrink-0 text-xs text-zinc-400 hover:text-rose-300 cursor-pointer\" data-tablestaffid=\""+boardescape(list[i]["tablestaffid"])+"\" value=\""+boardstafftext("leavetable","下桌")+"\">"
 		}
 		rowhtml=rowhtml+
@@ -535,10 +529,6 @@ function tablestaffhtml(table){
 	let buttonhtml=""
 	if(boardstaffdata["canmanage"]){
 		buttonhtml="<input type=\"button\" class=\"boardstaffassign mt-1 w-full rounded-lg bg-zinc-800 hover:bg-zinc-700 px-3 py-1 text-xs cursor-pointer\" data-id=\""+boardescape(table["id"])+"\" value=\""+boardstafftext("assigntable","指派值班")+"\">"
-	}
-	// 員工自己：沒在這桌就給「我上這桌」。已經在這桌就不給（上面那列已經有下桌鈕）。
-	if(selfstaff&&!selfontableed){
-		buttonhtml=buttonhtml+"<input type=\"button\" class=\"boardstaffsit mt-1 w-full rounded-lg bg-emerald-700 hover:bg-emerald-600 px-3 py-1 text-xs cursor-pointer\" data-id=\""+boardescape(table["id"])+"\" data-staffuserid=\""+boardescape(selfstaff["staffuserid"])+"\" value=\""+boardstafftext("sithere","我上這桌")+"\">"
 	}
 	return "<div class=\"mb-2 rounded-lg border border-zinc-800 bg-zinc-950/60 p-2\">"+rowhtml+buttonhtml+"</div>"
 }
@@ -624,11 +614,13 @@ function openplayermovemodal(tableid,sessionplayerid,seatno,playername){
 				<div class="text-lg font-semibold text-white">${boardtext("movetitle","移動玩家")}</div>
 				<input type="button" class="closeboardplayermove text-zinc-400 hover:text-white" value="×">
 			</div>
-			<div class="text-sm text-zinc-400 mb-4">${boardtext("movedesc","選擇要把「{player}」移到哪張牌桌與座位，或交給系統隨機安排。").replace("{player}",boardescape(playername||"-"))}</div>
-			<input type="button" class="boardplayermoverandom mb-3 w-full rounded-lg bg-emerald-600 px-3 py-2 text-sm font-bold hover:bg-emerald-700 disabled:opacity-40" value="${boardtext("moverandom","隨機安排")}" ${optioncount<1?"disabled":""}>
+			<div class="text-sm text-zinc-400 mb-4">${boardtext("movedesc","選擇要把「{player}」移到哪張牌桌與座位，或按「隨機座位」抽一個。").replace("{player}",boardescape(playername||"-"))}</div>
+			<input type="button" class="boardplayermoverandom mb-3 w-full rounded-lg bg-emerald-600 px-3 py-2 text-sm font-bold hover:bg-emerald-700 disabled:opacity-40" value="${boardtext("moverandom","隨機座位")}" ${optioncount<1?"disabled":""}>
 			<div class="grid grid-cols-1 gap-2 max-h-[50vh] overflow-y-auto">${optionhtml}</div>
+			<div class="hidden mt-4 text-sm font-bold text-emerald-300" id="boardplayermovepicked" role="status"></div>
 			<div class="flex justify-end gap-2 mt-5">
 				<input type="button" class="closeboardplayermove bg-zinc-700 hover:bg-zinc-600 px-4 py-2 rounded" value="${boardmanagetext("cancel","取消")}">
+				<input type="button" class="hidden bg-emerald-600 hover:bg-emerald-700 px-4 py-2 rounded" id="boardplayermoveconfirm" value="${boardtext("moveconfirm","確認移動")}">
 			</div>
 		</div>
 	`
@@ -641,27 +633,56 @@ function openplayermovemodal(tableid,sessionplayerid,seatno,playername){
 		sendplayermove(tableid,sessionplayerid,seatno,dataset(element,"id"),dataset(element,"seatno"))
 	})
 	onclick(".boardplayermoverandom",function(element,event){
-		sendplayermove(tableid,sessionplayerid,seatno,"auto",0)
+		ptrandomseat(boardsessionid,tableid,"#boardplayermovemodal",function(error,picked){
+			// 等待時視窗可能已經被關掉
+			if(!cover.isConnected){
+				return
+			}
+			if(picked){
+				const CONFIRM=domgetid("boardplayermoveconfirm")
+				const RESULT=domgetid("boardplayermovepicked")
+				RESULT.textContent=boardtext("movepicked","抽到 {table} S{seat}，按「確認移動」才會移動。").replace("{table}",boardtablelabel(picked["table"])).replace("{seat}",picked["seatno"])
+				RESULT.classList.remove("hidden")
+				CONFIRM.dataset.id=picked["table"]["id"]
+				CONFIRM.dataset.seatno=picked["seatno"]
+				CONFIRM.classList.remove("hidden")
+				element.value=boardtext("moveagain","重抽")
+				// 抽到之後主要動作換成「確認移動」，重抽退成次要按鈕
+				element.classList.remove("bg-emerald-600","hover:bg-emerald-700")
+				element.classList.add("bg-zinc-700","hover:bg-zinc-600")
+				const SEATLIST=cover.querySelectorAll(".boardplayermoveseat")
+				for(let i=0;i<SEATLIST.length;i=i+1){
+					const MATCHED=SEATLIST[i].dataset.id==String(picked["table"]["id"])&&SEATLIST[i].dataset.seatno==String(picked["seatno"])
+					SEATLIST[i].classList.toggle("bg-emerald-600",MATCHED)
+					SEATLIST[i].classList.toggle("bg-zinc-700",!MATCHED)
+				}
+			}else if(error){
+				pttoast(pterror(error),"error")
+			}else{
+				pttoast(boardtext("moveempty","沒有可移入且有空位的牌桌"),"error")
+			}
+		})
+	})
+	onclick("#boardplayermoveconfirm",function(element,event){
+		sendplayermove(tableid,sessionplayerid,seatno,dataset(element,"id"),dataset(element,"seatno"))
 	})
 }
 
 function sendplayermove(tableid,sessionplayerid,seatno,targettableid,targetseatno){
-	let targetvalue=targettableid
-	if(targettableid!="auto"){
-		targetvalue=int(targettableid)
-	}
 	ajax("POST",AJAXURL+"movetableplayer/"+tableid,function(event,data){
 		if(data["success"]){
 			ptremovescrollcover(domgetid("boardplayermovemodal"))
 			pttoast(boardtext("movesuccess","已移動玩家"),"success")
 			loadboard()
+		}else if(data["data"]=="ERROR_request_data_type_error"){
+			pttoast(boardtext("seatchanged","座位或玩家剛剛有變動，請重新選一個座位。"),"error")
 		}else{
 			pttoast(pterror(data["data"]||boardtext("movefail","移桌失敗")),"error")
 		}
 	},str({
 		"sessionplayerid": int(sessionplayerid||0),
 		"seatno": int(seatno||0),
-		"targettableid": targetvalue,
+		"targettableid": int(targettableid),
 		"targetseatno": int(targetseatno||0)
 	}),[
 		["Authorization","Bearer "+weblsget(WEBLSNAME+"token")]
@@ -823,11 +844,6 @@ function renderboard(data){
 	})
 	onclick(".boardstaffassign",function(element,event){
 		openstaffassignmodal(dataset(element,"id"))
-	})
-	onclick(".boardstaffsit",function(element,event){
-		// 員工自己上桌。原本在別桌會自動換過來，還沒打卡會順便打上班卡 ——
-		// 與主辦指派走的是同一支端點，差別只在 staffuserid 是自己。
-		sendstaffassign(dataset(element,"id"),dataset(element,"staffuserid"),false)
 	})
 	onclick(".boardstaffrelease",function(element,event){
 		sendstaffrelease(dataset(element,"tablestaffid"))
@@ -1101,6 +1117,7 @@ function loadstaffboard(){
 	ajax("GET",AJAXURL+"getstaffworkstatus/"+boardsessionid,function(event,data){
 		if(data["success"]){
 			boardstaffdata=data["data"]
+			document.body.classList.toggle("boarddealerview",boardstaffdata["role"]=="dealer")
 			if(boardlastdata){
 				renderboard(boardlastdata)
 			}

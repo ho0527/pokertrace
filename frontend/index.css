@@ -784,6 +784,32 @@ select:not([multiple]) {
 	padding: 16px;
 }
 
+.ptdatetimeshortcut {
+	display: flex;
+	gap: 8px;
+	margin-bottom: 8px;
+}
+
+.ptdatetimeshortcutbutton {
+	flex: 1;
+	min-height: 44px;
+	border: 1px solid var(--color-border);
+	border-radius: var(--radiuscontrol);
+	background: var(--color-surface-2);
+	color: var(--color-primary-soft);
+	font-size: 16px;
+	font-weight: 700;
+	cursor: pointer;
+}
+
+.ptdatetimeshortcutbutton[hidden] {
+	display: none;
+}
+
+.ptdatetimeshortcutbutton:hover {
+	border-color: var(--color-primary);
+}
+
 .ptdatetimeconfirm {
 	width: 100%;
 	min-height: 48px;
@@ -801,6 +827,7 @@ select:not([multiple]) {
 }
 
 .ptdatetimeconfirm:focus-visible,
+.ptdatetimeshortcutbutton:focus-visible,
 .ptdatetimeclose:focus-visible {
 	outline: 2px solid var(--color-primary);
 	outline-offset: 2px;
@@ -889,4 +916,14 @@ body div:has(> input[id^="admintabbutton"]) {
 
 .adminusersortheader {
 	cursor: pointer;
+}
+
+/* 多牌桌總覽：發牌員只能看，不顯示管理按鈕（後端同樣會擋） */
+.boarddealerview #autobalance,
+.boarddealerview #unseatall,
+.boarddealerview .boardmergebtn,
+.boarddealerview .boardclosebtn,
+.boarddealerview .boardplayermove,
+.boarddealerview .boardplayereliminate {
+    display: none;
 }

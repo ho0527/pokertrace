@@ -467,6 +467,11 @@ function gotuserdata(event,data){
     ptcardfaceapply(cardfacemode)
     renderbasicprofile(row)
     rendergametypeadmincard()
+    // 發牌員控制只給發牌員看；裁判與助理的打卡在「聘用關聯」的打卡面板
+    const DEALERCARD=domgetid("dealercontrolcard")
+    if(DEALERCARD){
+        DEALERCARD.classList.toggle("hidden",currentusertype!="dealer")
+    }
     arrangeprofilesections()
     applyprofilelanguage()
     renderemploymentsection(row)

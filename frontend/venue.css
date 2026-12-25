@@ -1,0 +1,1166 @@
+/* 場地牌桌管理與發牌員控制共用樣式。全部限定在 .venue 底下，不影響站台其他頁面。
+   token 對應 ai/context/design-system.md；class 名稱與定案 mockup 相同，方便對照。 */
+.venue {
+    --page: #09090b;
+    --surface: #18181b;
+    --control: #27272a;
+    --border: #3f3f46;
+    --faint: #a1a1aa;
+    --silver: #d4d4d8;
+    --text: #f4f4f5;
+    --green: #34d399;
+    --greenbutton: #047857;
+    --greenhover: #065f46;
+    --greentint: rgba(5, 150, 105, 0.16);
+    --yellow: #fbbf24;
+    --yellowtint: rgba(217, 119, 6, 0.18);
+    --red: #f87171;
+    --redtint: rgba(127, 29, 29, 0.4);
+    --radiuspanel: 28px;
+    --radiuscontrol: 16px;
+    --radiusdetail: 4px;
+    color: var(--text);
+    font-size: 14px;
+    line-height: 1.6;
+}
+
+.venue * {
+    box-sizing: border-box;
+}
+
+.venue h1,
+.venue h2,
+.venue h3,
+.venue p,
+.venue ul,
+.venue ol {
+    margin: 0;
+    padding: 0;
+}
+
+.venue ul,
+.venue ol {
+    list-style: none;
+}
+
+.venue h1 {
+    font-size: 30px;
+    font-weight: 800;
+    line-height: 1.25;
+}
+
+.venue h2 {
+    font-size: 18px;
+    font-weight: 700;
+    line-height: 1.3;
+}
+
+.venue input,
+.venue select {
+    font: inherit;
+    color: inherit;
+}
+
+.venue a {
+    color: var(--green);
+}
+
+.venue :focus-visible {
+    outline: 2px solid var(--green);
+    outline-offset: 2px;
+}
+
+.venue .number {
+    font-variant-numeric: tabular-nums;
+}
+
+.venue .muted {
+    color: var(--faint);
+}
+
+.venue .small {
+    font-size: 12px;
+}
+
+.venue .strong {
+    font-weight: 700;
+}
+
+.venue .good {
+    color: var(--green);
+}
+
+.venue .warn {
+    color: var(--yellow);
+}
+
+.venue .bad {
+    color: var(--red);
+}
+
+.venue .button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: var(--radiuscontrol);
+    background: var(--control);
+    color: var(--text);
+    font-weight: 700;
+    cursor: pointer;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.venue .button:hover {
+    background: var(--border);
+}
+
+.venue .button.primary {
+    background: var(--greenbutton);
+    color: #ffffff;
+}
+
+.venue .button.primary:hover {
+    background: var(--greenhover);
+}
+
+.venue .button.plain {
+    background: transparent;
+    color: var(--silver);
+    font-weight: 400;
+}
+
+.venue .button.plain:hover {
+    background: var(--control);
+}
+
+.venue .button.danger {
+    background: transparent;
+    color: var(--red);
+}
+
+.venue .button.danger:hover {
+    background: var(--redtint);
+}
+
+.venue .button.large {
+    width: 100%;
+    min-height: 56px;
+    font-size: 16px;
+}
+
+.venue .button:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+.venue .field {
+    min-height: 44px;
+    padding: 0 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radiuscontrol);
+    background: var(--control);
+}
+
+.venue .fieldlabel {
+    display: block;
+    margin-bottom: 4px;
+    font-weight: 700;
+}
+
+.venue input[type="checkbox"],
+.venue input[type="radio"] {
+    width: 20px;
+    height: 20px;
+    margin: 0;
+    accent-color: var(--green);
+}
+
+.venue input[type="range"] {
+    width: 100%;
+    min-height: 44px;
+    accent-color: var(--green);
+}
+
+.venue .buttonrow {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.venue .tablist {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 4px;
+    padding: 4px;
+    border-radius: var(--radiuscontrol);
+    background: var(--surface);
+}
+
+.venue .tab {
+    min-height: 44px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    color: var(--faint);
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.venue .tab:hover {
+    color: var(--text);
+}
+
+.venue .tab.current {
+    background: var(--greentint);
+    color: var(--green);
+}
+
+.venue .page {
+    width: 100%;
+    max-width: 1152px;
+    margin: 0 auto;
+    padding: 24px 16px 96px;
+}
+
+.venue .pagehead {
+    display: grid;
+    gap: 16px;
+    margin-bottom: 24px;
+}
+
+.venue .panel {
+    min-width: 0;
+    padding: 24px 16px;
+    border-radius: var(--radiuspanel);
+    background: var(--surface);
+}
+
+.venue .panelhead {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+    margin-bottom: 16px;
+}
+
+.venue .summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 24px;
+    margin: 16px 0 24px;
+    color: var(--faint);
+}
+
+.venue .summary strong {
+    color: var(--text);
+    font-size: 18px;
+}
+
+.venue .summary .warn strong {
+    color: var(--yellow);
+}
+
+.venue .statusmessage {
+    display: grid;
+    justify-items: center;
+    gap: 12px;
+    padding: 64px 16px;
+    text-align: center;
+}
+
+.venue .statusmessage p {
+    max-width: 40ch;
+    color: var(--faint);
+}
+
+.venue .skeleton {
+    height: 72px;
+    margin-bottom: 12px;
+    border-radius: var(--radiuscontrol);
+    background: var(--control);
+    animation: venuepulse 1.4s ease-in-out infinite;
+}
+
+@keyframes venuepulse {
+    50% {
+        opacity: 0.45;
+    }
+
+}
+
+.venue .wall {
+    display: grid;
+    gap: 24px;
+}
+
+.venue .walltitle {
+    margin: 24px 0 12px;
+}
+
+.venue .walltitle:first-child {
+    margin-top: 0;
+}
+
+.venue .wallgrid {
+    display: grid;
+    gap: 12px;
+}
+
+.venue .tablecard {
+    align-self: start;
+    min-width: 0;
+    padding: 16px;
+    border-radius: var(--radiuscontrol);
+    background: var(--surface);
+}
+
+.venue .tablecard.picked {
+    outline: 2px solid var(--green);
+}
+
+.venue .tablecard h3 {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 400;
+}
+
+.venue .tablecard .tablenumber {
+    font-size: 30px;
+    font-weight: 800;
+    line-height: 1;
+}
+
+.venue .cardhead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.venue .tablecard .cardhead {
+    justify-content: flex-start;
+    gap: 12px;
+}
+
+.venue .tablecard .cardhead .button {
+    margin: 0 -8px 0 auto;
+}
+
+.venue .dealerbox {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 8px;
+    padding: 8px 8px 8px 12px;
+    border-radius: 12px;
+    background: var(--page);
+}
+
+.venue .dealerbox.over {
+    background: var(--yellowtint);
+}
+
+.venue .dealerbox.missing {
+    background: var(--redtint);
+}
+
+.venue .dealertext {
+    flex: 1;
+    min-width: 0;
+}
+
+.venue .button.slim {
+    padding: 0 8px;
+}
+
+.venue .dealerbox .button {
+    padding: 0 12px;
+}
+
+.venue .seatgrid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.venue .seat {
+    display: grid;
+    grid-template-rows: 16px 20px 16px;
+    align-content: center;
+    min-width: 0;
+    min-height: 72px;
+    padding: 8px;
+    border: 1px solid transparent;
+    border-radius: 12px;
+    background: var(--control);
+    line-height: 1.3;
+    cursor: pointer;
+}
+
+.venue .seat:hover {
+    background: var(--border);
+}
+
+.venue .seat.empty {
+    border: 1px dashed #52525b;
+    background: transparent;
+    color: var(--faint);
+}
+
+.venue .seat.empty:hover {
+    border-color: var(--green);
+    color: var(--green);
+}
+
+.venue .seat.locked {
+    background: var(--page);
+    color: var(--faint);
+}
+
+.venue .seatnumber,
+.venue .seatchip {
+    color: var(--faint);
+    font-size: 12px;
+}
+
+.venue .seatname {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.venue .seat.taken .seatname {
+    font-weight: 700;
+}
+
+.venue .outlist {
+    max-height: 50vh;
+    margin-top: 8px;
+    overflow-y: auto;
+}
+
+.venue .limitrow {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    margin-top: 16px;
+}
+
+.venue .limitrow .fieldlabel {
+    margin: 0;
+}
+
+.venue .limitrow .field {
+    width: 96px;
+}
+
+.venue .limitrow .button {
+    margin-left: auto;
+}
+
+.venue .floorbar {
+    display: grid;
+    gap: 16px;
+    margin-bottom: 24px;
+}
+
+.venue .floorbar .summary {
+    margin: 0;
+}
+
+.venue .floorcontrol {
+    display: flex;
+    gap: 8px;
+}
+
+.venue .switcher {
+    display: grid;
+    flex: 1;
+    grid-template-columns: repeat(2, minmax(72px, 1fr));
+    gap: 4px;
+    padding: 4px;
+    border-radius: var(--radiuscontrol);
+    background: var(--surface);
+}
+
+.venue .switcher .tab.current {
+    border: 0;
+    background: var(--greentint);
+}
+
+.venue .switcher .tab {
+    border: 0;
+    border-radius: 12px;
+}
+
+.venue .movetarget {
+    margin-top: 16px;
+}
+
+.venue .seatbutton {
+    min-width: 64px;
+}
+
+.venue .seatbutton.picked {
+    background: var(--greenbutton);
+    color: #ffffff;
+}
+
+.venue .button.destructive {
+    background: #b91c1c;
+    color: #ffffff;
+}
+
+.venue .button.destructive:hover {
+    background: #991b1b;
+}
+
+.venue .meter {
+    height: 4px;
+    margin-top: 8px;
+    overflow: hidden;
+    border-radius: 9999px;
+    background: var(--border);
+}
+
+.venue .meter span {
+    display: block;
+    height: 100%;
+    background: var(--green);
+}
+
+.venue .dealerbox.over .meter span {
+    background: var(--yellow);
+}
+
+.venue .personrow {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 60px;
+    padding: 8px 0;
+}
+
+.venue .personrow + .personrow {
+    border-top: 1px solid var(--control);
+}
+
+.venue .benchpanel {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 20;
+    max-height: 72vh;
+    overflow-y: auto;
+    border-radius: var(--radiuspanel) var(--radiuspanel) 0 0;
+    background: var(--control);
+    box-shadow: 0 -24px 60px rgba(0, 0, 0, 0.5);
+}
+
+.venue .benchpanel .personrow + .personrow {
+    border-color: var(--border);
+}
+
+.venue .benchpanel .button:not(.primary) {
+    background: var(--border);
+}
+
+.venue .benchpanel.resting {
+    display: none;
+}
+
+.venue .attention {
+    display: grid;
+    gap: 8px;
+    margin-bottom: 24px;
+}
+
+.venue .attentionitem {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+    padding: 12px 16px;
+    border-radius: var(--radiuscontrol);
+    background: var(--yellowtint);
+}
+
+.venue .attentionitem.missing {
+    background: var(--redtint);
+}
+
+.venue .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    color: var(--faint);
+    font-size: 12px;
+}
+
+.venue .legend span::before {
+    content: "";
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    margin-right: 4px;
+    border-radius: var(--radiusdetail);
+    vertical-align: -2px;
+    background: var(--greenbutton);
+}
+
+.venue .legend .keyrest::before {
+    background: #92400e;
+}
+
+.venue .legend .keyidle::before {
+    background: var(--border);
+}
+
+.venue .timerow {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px 12px;
+    padding: 12px 0;
+}
+
+.venue .timerow + .timerow {
+    border-top: 1px solid var(--control);
+}
+
+.venue .track {
+    position: relative;
+    grid-column: 1 / -1;
+    height: 28px;
+    overflow: hidden;
+    border-radius: var(--radiusdetail);
+    background: var(--page);
+}
+
+.venue .bar {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    overflow: hidden;
+    padding: 0 4px;
+    border-right: 2px solid var(--page);
+    background: var(--border);
+    font-size: 12px;
+    line-height: 28px;
+    white-space: nowrap;
+}
+
+.venue .bar.table {
+    background: var(--greenbutton);
+    font-weight: 700;
+}
+
+.venue .bar.rest {
+    background: #92400e;
+}
+
+.venue .axisrow {
+    display: none;
+}
+
+.venue .assetrow {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 60px;
+    padding: 8px 0;
+}
+
+.venue .assetrow + .assetrow {
+    border-top: 1px solid var(--control);
+}
+
+.venue .assetrow input[type="checkbox"] {
+    flex: none;
+}
+
+.venue .assettext {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 8px;
+    min-width: 0;
+    white-space: nowrap;
+}
+
+.venue .assetstate {
+    overflow: hidden;
+    flex-basis: 100%;
+    text-overflow: ellipsis;
+}
+
+.venue .assetaction {
+    display: flex;
+    flex: none;
+    margin-right: -8px;
+}
+
+.venue .selectbar {
+    position: sticky;
+    bottom: 16px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    margin-top: 16px;
+    padding: 12px 16px;
+    border-radius: var(--radiuscontrol);
+    background: var(--control);
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+}
+
+.venue .selectbar .field {
+    flex: 1 1 200px;
+    min-width: 0;
+    background: var(--surface);
+}
+
+.venue .rangegrid {
+    display: grid;
+    gap: 24px;
+}
+
+.venue .rangemap {
+    width: 100%;
+    max-width: 320px;
+    margin: 0 auto;
+}
+
+.venue .note {
+    padding: 12px 16px;
+    border-radius: var(--radiuscontrol);
+    background: var(--control);
+    color: var(--silver);
+}
+
+.venue .dialog {
+    width: calc(100% - 32px);
+    max-width: 448px;
+    padding: 24px;
+    border: 0;
+    border-radius: var(--radiuscontrol);
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+}
+
+.venue .dialog::backdrop {
+    background: rgba(0, 0, 0, 0.7);
+}
+
+.venue .dialog h2 {
+    margin-bottom: 8px;
+    font-size: 20px;
+}
+
+.venue .dialog .buttonrow {
+    justify-content: flex-end;
+    margin-top: 24px;
+}
+
+.venue .dialog .movetarget .buttonrow {
+    justify-content: flex-start;
+    margin-top: 8px;
+}
+
+.venue .factlist {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 8px 16px;
+    margin-top: 16px;
+}
+
+.venue .factlist dt {
+    color: var(--faint);
+}
+
+.venue .factlist dd {
+    margin: 0;
+    font-weight: 700;
+}
+
+.venue .choicelist {
+    display: grid;
+    gap: 8px;
+    margin-top: 16px;
+}
+
+.venue .choice {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 48px;
+    padding: 8px 16px;
+    border-radius: var(--radiuscontrol);
+    background: var(--control);
+    cursor: pointer;
+}
+
+.venue .choice.blocked {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+.venue .phone {
+    width: 100%;
+    max-width: 480px;
+    margin: 0 auto;
+    padding: 16px 16px 48px;
+}
+
+.venue .phone.docked {
+    padding-bottom: 176px;
+}
+
+.venue .totalrow {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin: 24px 0;
+}
+
+.venue .totalrow div + div {
+    padding-left: 16px;
+    border-left: 1px solid var(--border);
+}
+
+.venue .totalrow strong {
+    display: block;
+    font-size: 18px;
+    line-height: 1.4;
+}
+
+.venue .actionstack {
+    display: grid;
+    gap: 8px;
+}
+
+.venue .actionpair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.venue .dock {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 10;
+    padding: 12px 16px 24px;
+    background: var(--surface);
+    box-shadow: 0 -16px 40px rgba(0, 0, 0, 0.5);
+}
+
+.venue .dock > div {
+    max-width: 448px;
+    margin: 0 auto;
+}
+
+.venue .dockmessage {
+    margin-bottom: 8px;
+}
+
+.venue .section {
+    margin-top: 32px;
+}
+
+.venue .section h2 {
+    margin-bottom: 8px;
+}
+
+.venue .stream {
+    margin-top: 24px;
+}
+
+.venue .streamitem {
+    position: relative;
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr);
+    gap: 16px;
+}
+
+.venue .streamblock {
+    margin-bottom: 4px;
+    padding: 8px 16px;
+    border-radius: var(--radiuscontrol);
+    background: var(--surface);
+}
+
+.venue .streamblock.table {
+    background: var(--greentint);
+}
+
+.venue .streamblock.rest {
+    background: var(--yellowtint);
+}
+
+.venue .streamblock.live {
+    background: var(--greenbutton);
+    color: #ffffff;
+}
+
+.venue .streamblock.live.rest {
+    background: #78350f;
+}
+
+.venue .streamblock.live.idle {
+    background: var(--border);
+}
+
+.venue .streamblock.live .streamhead {
+    font-size: 24px;
+    line-height: 1.3;
+}
+
+.venue .streamhead {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+.venue .focusview {
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    gap: 8px;
+    min-height: 368px;
+    text-align: center;
+}
+
+@media (min-width: 768px) {
+    .venue .page {
+        padding: 32px 24px 64px;
+    }
+
+    .venue .pagehead {
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: end;
+    }
+
+    .venue .panel {
+        padding: 24px;
+    }
+
+    .venue .tablist {
+        display: flex;
+        gap: 8px;
+        padding: 0;
+        border-bottom: 1px solid var(--control);
+        border-radius: 0;
+        background: transparent;
+    }
+
+    .venue .tab {
+        padding: 0 16px;
+        border-bottom: 2px solid transparent;
+        border-radius: 0;
+    }
+
+    /* 底線式分頁沒有底色，要蓋過 radius.css 的全站按鈕圓角，否則底線兩端會往上彎 */
+    .venue .tablist .tab {
+        border-radius: 0 !important;
+    }
+
+    .venue .tab.current {
+        border-color: var(--green);
+        background: transparent;
+    }
+
+    .venue .wallgrid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .venue .floorbar {
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+    }
+
+    .venue .axisrow,
+    .venue .timerow {
+        display: grid;
+        grid-template-columns: 184px minmax(0, 1fr) 104px;
+        align-items: center;
+        gap: 16px;
+        padding: 8px 0;
+    }
+
+    .venue .axis {
+        position: relative;
+        height: 20px;
+        color: var(--faint);
+        font-size: 12px;
+    }
+
+    .venue .axis span {
+        position: absolute;
+        transform: translateX(-50%);
+    }
+
+    .venue .axis span:first-child {
+        transform: none;
+    }
+
+    .venue .track {
+        grid-row: 1;
+        grid-column: 2;
+        height: 40px;
+    }
+
+    .venue .bar {
+        line-height: 40px;
+    }
+
+    .venue .timerow .button {
+        grid-row: 1;
+        grid-column: 3;
+    }
+
+    .venue .attention {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .venue .assettext {
+        flex-wrap: nowrap;
+        gap: 16px;
+    }
+
+    .venue .assettext .strong {
+        width: 72px;
+    }
+
+    .venue .assetstate {
+        flex-basis: auto;
+    }
+
+    .venue .assetaction {
+        gap: 8px;
+    }
+
+    .venue .rangegrid {
+        grid-template-columns: 320px minmax(0, 1fr);
+        gap: 40px;
+    }
+}
+
+@media (min-width: 1024px) {
+    .venue .wall {
+        grid-template-columns: minmax(0, 1fr) 336px;
+        align-items: start;
+    }
+
+    .venue .benchpanel,
+    .venue .benchpanel.resting {
+        position: sticky;
+        top: 24px;
+        display: block;
+        max-height: none;
+        border-radius: var(--radiuspanel);
+        background: var(--surface);
+        box-shadow: none;
+    }
+
+    .venue .benchpanel .personrow + .personrow {
+        border-color: var(--control);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .venue .skeleton {
+        animation: none;
+    }
+}
+
+/* 站台環境：手機版底部有固定導覽列，貼底的操作列要往上讓 */
+.venue .page {
+    padding-top: 16px;
+}
+
+.venue .benchpanel {
+    bottom: calc(64px + env(safe-area-inset-bottom));
+    z-index: 40;
+}
+
+.venue .dock {
+    bottom: calc(64px + env(safe-area-inset-bottom));
+    z-index: 40;
+}
+
+.venue .selectbar {
+    bottom: calc(80px + env(safe-area-inset-bottom));
+}
+
+.venue .phone.docked {
+    padding-bottom: 208px;
+}
+
+.venue .dialogerror {
+    margin-top: 16px;
+    color: var(--red);
+    font-weight: 700;
+}
+
+.venue .dialog .field {
+    width: 100%;
+}
+
+.venue .formgrid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 8px;
+    margin-top: 16px;
+}
+
+.venue .formgrid .wide {
+    grid-column: 1 / -1;
+}
+
+@media (min-width: 768px) {
+    .venue .benchpanel,
+    .venue .dock {
+        bottom: 0;
+    }
+
+    .venue .selectbar {
+        bottom: 16px;
+    }
+}
+
+/* 按鈕換行時也要靠右，不要擠在左邊 */
+.venue .attentionitem .button,
+.venue .selectbar .button {
+    margin-left: auto;
+}
+
+.venue .rangegrid .buttonrow {
+    justify-content: flex-end;
+}
+
+.venue .focusview h2 {
+    font-size: 30px;
+    font-weight: 800;
+    line-height: 1.25;
+}
+
+.venue .phone > h1 {
+    margin-bottom: 24px;
+}

@@ -82,6 +82,23 @@ ERRORLIST={
 	"ERROR_invalid_gametype_code": status.HTTP_400_BAD_REQUEST,
 	"ERROR_duplicate_gametype_code": status.HTTP_409_CONFLICT,
 	"ERROR_zz_required": status.HTTP_400_BAD_REQUEST,
+	"ERROR_role_required": status.HTTP_403_FORBIDDEN,
+	"ERROR_session_not_clean": status.HTTP_403_FORBIDDEN,
+	"ERROR_staff_unemployed": status.HTTP_403_FORBIDDEN,
+	"ERROR_staff_on_table": status.HTTP_409_CONFLICT,
+	"ERROR_staff_onbreak": status.HTTP_409_CONFLICT,
+	"ERROR_punch_range_unset": status.HTTP_400_BAD_REQUEST,
+	"ERROR_location_required": status.HTTP_400_BAD_REQUEST,
+	"ERROR_punch_out_of_range": status.HTTP_400_BAD_REQUEST,
+	"ERROR_punch_club_required": status.HTTP_409_CONFLICT,
+	"ERROR_table_seat_not_enough": status.HTTP_409_CONFLICT,
+	"ERROR_club_table_not_found": status.HTTP_404_NOT_FOUND,
+	"ERROR_club_table_disabled": status.HTTP_409_CONFLICT,
+	"ERROR_club_table_used": status.HTTP_409_CONFLICT,
+	"ERROR_club_table_duplicate": status.HTTP_409_CONFLICT,
+	"ERROR_player_not_eliminated": status.HTTP_409_CONFLICT,
+	"ERROR_reentry_unavailable": status.HTTP_409_CONFLICT,
+	"ERROR_request_duplicate": status.HTTP_429_TOO_MANY_REQUESTS,
 }
 
 def errorresponse(key):

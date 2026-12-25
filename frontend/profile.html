@@ -36,10 +36,10 @@
                         </div>
                         <div class="rounded-2xl border border-zinc-800 bg-zinc-950/70 p-5">
                             <div class="mb-2 text-xs font-bold uppercase tracking-[0.16em] text-zinc-500" id="basicplayeridkey">玩家 ID</div>
-                            <div class="text-lg font-bold text-white font-mono break-all" id="playerid">-</div>
-                            <div class="mt-3 flex flex-wrap gap-2">
-                                <input type="button" class="profileidentitybutton" data-i18n-value="profile.editid" id="editplayerid" value="修改 ID" hidden>
+                            <div class="profileidentityrow flex flex-wrap items-center gap-2">
+                                <div class="text-lg font-bold text-white font-mono whitespace-nowrap" id="playerid">-</div>
                                 <input type="button" class="profileidentitybutton" data-i18n-value="profile.myqr" id="showplayerqr" value="我的 QR Code" disabled>
+                                <input type="button" class="profileidentitybutton" data-i18n-value="profile.editid" id="editplayerid" value="修改 ID" hidden>
                             </div>
                         </div>
                         <div class="rounded-2xl border border-zinc-800 bg-zinc-950/70 p-5">
@@ -205,6 +205,18 @@
                             <div class="mb-2 text-base font-bold text-white" data-i18n="usernote.manage">註記管理</div>
                             <div class="mb-4 text-sm leading-7 text-zinc-400" data-i18n="usernote.managedesc">搜尋、編輯與清除你對其他帳號的私人註記。</div>
                             <a href="usernotelist.html" class="inline-flex min-h-12 w-full items-center justify-center rounded-2xl bg-zinc-800 px-5 text-sm font-bold text-zinc-100 transition hover:bg-zinc-700" data-i18n="usernote.manage" id="manageusernote">註記管理</a>
+                        </div>
+
+                        <div class="rounded-2xl border border-zinc-800 bg-zinc-950/70 p-5">
+                            <div class="mb-2 text-base font-bold text-white" data-i18n="venuepage.entrymanage">場地牌桌管理</div>
+                            <div class="mb-4 text-sm leading-7 text-zinc-400" data-i18n="venuepage.entrymanagedesc">現場桌況、發牌員排班、協會牌桌與打卡範圍。</div>
+                            <a href="tablemanage.html" class="inline-flex min-h-12 w-full items-center justify-center rounded-2xl bg-zinc-800 px-5 text-sm font-bold text-zinc-100 transition hover:bg-zinc-700" data-i18n="venuepage.entrymanageopen">前往牌桌管理</a>
+                        </div>
+
+                        <div class="hidden rounded-2xl border border-zinc-800 bg-zinc-950/70 p-5" id="dealercontrolcard">
+                            <div class="mb-2 text-base font-bold text-white" data-i18n="venuepage.entrydealer">發牌員控制</div>
+                            <div class="mb-4 text-sm leading-7 text-zinc-400" data-i18n="venuepage.entrydealerdesc">打卡、目前在哪一桌、本班發牌與休息時間。</div>
+                            <a href="dealercontrol.html" class="inline-flex min-h-12 w-full items-center justify-center rounded-2xl bg-zinc-800 px-5 text-sm font-bold text-zinc-100 transition hover:bg-zinc-700" data-i18n="venuepage.entrydealeropen">前往發牌員控制</a>
                         </div>
 
                         <div class="rounded-2xl border border-zinc-800 bg-zinc-950/70 p-5">

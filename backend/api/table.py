@@ -23,8 +23,11 @@ from function.thing import *
 from function.function import *
 from .initialize import *
 from .authhelper import gettokenuser as commonauthuser
+from .clubhelper import clubpublic
 from .hand import sessionaccess,boolval,intval,boardcardread,totalpotread
 from .seatlock import seatlocked,seatlocknormalize,seatlockread
+from .rolehelper import rolelevel,rolerefused,sessionrole
+from .staffwork import releasetablesql
 
 # main START
 def ensuretablesettingcolumns():
@@ -69,24 +72,16 @@ def tableowneraccess(sessionrow,userrow):
 		return True
 	return False
 
-# 牌桌管理權限: 擁有者/管理員之外, 該場次聘用的「裁判(floor)」也可關閉與併桌
-# (裁判是 tableboard 的主要使用者; 發牌員/助理不開放)。
+# 牌桌管理與玩家調度（停用、併桌、移桌、淘汰、鎖座位）：裁判以上。
+# 以前停用／併桌只認單場指派的裁判，助理與長期聘用的裁判都被擋掉。
 def tablemanageaccess(sessionrow,userrow):
-	if tableowneraccess(sessionrow,userrow):
-		return True
-	staffrow=query(SETTING["dbname"],"""SELECT 1 FROM "sessionstaff" WHERE "sessionid"=%s AND "staffuserid"=%s AND "role"='floor' AND "status"='active' AND "deletetime" IS NULL LIMIT 1""",[sessionrow["id"],userrow["id"]],SETTING["dbsetting"])
-	return True if staffrow else False
+	return rolelevel("floor")<=rolelevel(sessionrole(sessionrow,userrow))
 
 def tableplayeroperateaccess(sessionrow,userrow):
-	if tableowneraccess(sessionrow,userrow):
-		return True
-	staffrow=query(SETTING["dbname"],"""SELECT 1 FROM "sessionstaff" WHERE "sessionid"=%s AND "staffuserid"=%s AND "role" IN ('floor','assistant') AND "status"='active' AND "deletetime" IS NULL LIMIT 1""",[sessionrow["id"],userrow["id"]],SETTING["dbsetting"])
-	if staffrow:
-		return True
-	staffrow=query(SETTING["dbname"],"""SELECT 1 FROM "userstaff" WHERE "userid"=%s AND "staffuserid"=%s AND "role" IN ('floor','assistant') AND "status"='active' AND "deletetime" IS NULL LIMIT 1""",[sessionrow["userid"],userrow["id"]],SETTING["dbsetting"])
-	if staffrow:
-		return True
-	return False
+	return tablemanageaccess(sessionrow,userrow)
+
+def tablerefused(sessionrow,userrow):
+	return rolerefused("floor",sessionrole(sessionrow,userrow),sessionrow["userid"],sessionrow["id"])
 
 def tableactiveplayers(sessionid,tableid):
 	return query(SETTING["dbname"],"""
@@ -119,7 +114,7 @@ def tableavailableplayers(sessionid):
 
 def tablecurrentplayers(sessionrow,tableid):
 	maxseat=int(sessionrow.get("maxseat") or 9)
-	tablerow=query(SETTING["dbname"],"""SELECT "lockedseatlist" FROM "table" WHERE "id"=%s AND "deletetime" IS NULL""",[tableid],SETTING["dbsetting"])
+	tablerow=query(SETTING["dbname"],"""SELECT "lockedseatlist","seatlimit" FROM "table" WHERE "id"=%s AND "deletetime" IS NULL""",[tableid],SETTING["dbsetting"])
 	lockedseatlist=seatlockread(tablerow[0] if tablerow else {},maxseat)
 	currentplayers=[]
 	for i in range(maxseat):
@@ -756,7 +751,7 @@ def gettable(request,tableid):
 					"blindstructures":timerlevelrow or [],
 					"chips":chiprow or [],
 					"registeredplayers":registeredrow or [],
-					"club":clubrow[0] if clubrow else None,
+					"club":clubpublic(clubrow[0]) if clubrow else None,
 					"clubname":clubrow[0]["name"] if clubrow else "協會被刪除"
 				}
 			},status.HTTP_200_OK)
@@ -1050,22 +1045,17 @@ def eliminatetableplayer(request,tableid):
 		return errorresponse("ERROR_session_not_found")
 	sessionrow=sessionrow[0]
 	if not tableplayeroperateaccess(sessionrow,userrow):
-		return errorresponse("ERROR_no_permission")
+		return tablerefused(sessionrow,userrow)
 	data=json.loads(request.body or "{}")
 	if sessionrow.get("linkuser"):
 		sessionplayerid=int(data.get("sessionplayerid") or 0)
 		playerrow=query(SETTING["dbname"],"""SELECT*FROM "sessionplayer" WHERE "id"=%s AND "sessionid"=%s AND "tableid"=%s AND "status"='confirmed' AND "deletetime" IS NULL""",[sessionplayerid,sessionrow["id"],tableid],SETTING["dbsetting"])
 		if not playerrow:
 			return errorresponse("ERROR_registration_not_found")
-		playerrow=playerrow[0]
-		SQLNOW="%s::timestamptz"
-		query(SETTING["dbname"],"""
-			INSERT INTO "sessiontimerplayer"("sessionid","sessionplayerid","userid","status","eliminatedtime","createtime","updatetime")
-			VALUES(%s,%s,%s,%s,"""+SQLNOW+""","""+SQLNOW+""",NOW())
-			ON CONFLICT ("sessionid","sessionplayerid")
-			DO UPDATE SET "status"='eliminated',"eliminatedtime"="""+SQLNOW+""","deletetime"=NULL,"updatetime"=NOW()
-		""",[sessionrow["id"],sessionplayerid,playerrow["userid"],"eliminated",nowtime(),nowtime(),nowtime()],SETTING["dbsetting"])
-		query(SETTING["dbname"],"""UPDATE "sessionplayer" SET "tableid"=NULL,"seatno"=NULL,"updatetime"=NOW() WHERE "id"=%s""",[sessionplayerid],SETTING["dbsetting"])
+		# 名次與計時器頁走同一支：截止報名後會一併寫入名次
+		from .timer import eliminatetimerplayer
+		if not eliminatetimerplayer(sessionrow["id"],sessionplayerid):
+			return errorresponse("ERROR_database_error")
 		broadcasttablesession(sessionrow)
 		return Response({"success": True,"data": ""},status.HTTP_200_OK)
 	seatno=int(data.get("seatno") or 0)
@@ -1102,7 +1092,7 @@ def movetableplayer(request,tableid):
 		return errorresponse("ERROR_session_not_found")
 	sessionrow=sessionrow[0]
 	if not tableplayeroperateaccess(sessionrow,userrow):
-		return errorresponse("ERROR_no_permission")
+		return tablerefused(sessionrow,userrow)
 	maxseat=int(sessionrow.get("maxseat") or 9)
 	targetseatno=int(data.get("targetseatno") or 0)
 	if automoveed:
@@ -1170,6 +1160,92 @@ def movetableplayer(request,tableid):
 		return errorresponse("ERROR_database_error")
 	return Response({"success": True,"data": {"targettableid": targettableid,"targetseatno": seatno}},status.HTTP_200_OK)
 
+def automergesql(sessionrow,tablerow):
+	"""把這張桌的玩家隨機分到同場次其他開放中的桌。回傳 (sqllist, movedata)。
+
+	所有開放桌的空位加起來不夠時回 (None,None)，一個人都不搬。
+	併桌（targettableid="auto"）與「停用時一起移走玩家」共用。
+	"""
+	tableid=tablerow["id"]
+	maxseat=int(sessionrow.get("maxseat") or 9)
+	# auto 模式: 目標=同場次所有「開放中」的其他桌 (未刪除且 closedtime IS NULL)
+	opentablelist=query(SETTING["dbname"],"""SELECT*FROM "table" WHERE "sessionid"=%s AND "id"!=%s AND "deletetime" IS NULL AND "closedtime" IS NULL ORDER BY "no" ASC,"id" ASC""",[tablerow["sessionid"],tableid],SETTING["dbsetting"]) or []
+	# auto 模式 targettableno/targettablename 給 null, 前端據此顯示「併入多桌」; 各列去向看 moves 的 totableno/toseatno
+	movedata={
+		"moves": [],
+		"sourcetableno": tablerow.get("no"),
+		"sourcetablename": tablerow.get("name") or "",
+		"targettableno": None,
+		"targettablename": None
+	}
+	# 每張開放桌各自算空位清單 (linkuser 看 sessionplayer 在桌名單, 非 linkuser 看 seating 流水推出的當前座位)
+	emptymap={}
+	for opentable in opentablelist:
+		used=[]
+		lockedseatlist=seatlockread(opentable,maxseat)
+		if sessionrow.get("linkuser"):
+			targetplayers=tableactiveplayers(sessionrow["id"],opentable["id"])
+			for player in targetplayers:
+				used.append(player["seatno"])
+		else:
+			targetcurrent=tablecurrentplayers(sessionrow,opentable["id"])
+			for seat in targetcurrent:
+				if seat.get("player"):
+					used.append(seat["seatno"])
+		empty=[]
+		for seatno in range(1,maxseat+1):
+			if seatno not in used and seatno not in lockedseatlist:
+				empty.append(seatno)
+		emptymap[opentable["id"]]=empty
+	if sessionrow.get("linkuser"):
+		sourceplayers=tableactiveplayers(sessionrow["id"],tableid)
+	else:
+		sourcecurrent=tablecurrentplayers(sessionrow,tableid)
+		sourceplayers=[]
+		for seat in sourcecurrent:
+			if seat.get("player"):
+				sourceplayers.append(seat)
+	totalempty=0
+	for opentable in opentablelist:
+		totalempty=totalempty+len(emptymap[opentable["id"]])
+	if totalempty<len(sourceplayers):
+		return (None,None)
+	# 逐人分配: 每次選「目前剩餘空位最多」的桌 (平衡), 座位在該桌空位中隨機取; 明細在交易寫入前組好
+	sqllist=[]
+	for i in range(len(sourceplayers)):
+		picked=None
+		for opentable in opentablelist:
+			if len(emptymap[opentable["id"]])<1:
+				continue
+			if picked is None or len(emptymap[picked["id"]])<len(emptymap[opentable["id"]]):
+				picked=opentable
+		seatno=random.choice(emptymap[picked["id"]])
+		emptymap[picked["id"]].remove(seatno)
+		if sessionrow.get("linkuser"):
+			sqllist.append(["""UPDATE "sessionplayer" SET "tableid"=%s,"seatno"=%s,"updatetime"=NOW() WHERE "id"=%s""",[picked["id"],seatno,sourceplayers[i]["sessionplayerid"]]])
+			movedata["moves"].append({
+				"playername": sourceplayers[i].get("name") or "",
+				"playerid": sourceplayers[i].get("playerid") or "",
+				"fromseatno": sourceplayers[i]["seatno"],
+				"totableno": picked.get("no"),
+				"totablename": picked.get("name") or "",
+				"toseatno": seatno
+			})
+		else:
+			player=sourceplayers[i]["player"]
+			sqllist.append(["""INSERT INTO "seating"("tableid","seatno","buyin","time","name","type","chip","createtime")VALUES(%s,%s,%s,NOW(),%s,%s,%s,NOW())""",[picked["id"],seatno,0,player.get("name") or "","buyin",player.get("chip") or sessionrow.get("chip") or 0]])
+			movedata["moves"].append({
+				"playername": player.get("name") or "",
+				"playerid": "",
+				"fromseatno": sourceplayers[i]["seatno"],
+				"totableno": picked.get("no"),
+				"totablename": picked.get("name") or "",
+				"toseatno": seatno
+			})
+	if not sessionrow.get("linkuser"):
+		sqllist.append(["""UPDATE "seating" SET "deletetime"=NOW() WHERE "tableid"=%s AND "deletetime" IS NULL""",[tableid]])
+	return (sqllist,movedata)
+
 @api_view(["POST"])
 def mergetableplayers(request,tableid):
 	ensuretablesettingcolumns()
@@ -1202,88 +1278,12 @@ def mergetableplayers(request,tableid):
 		return errorresponse("ERROR_session_not_found")
 	sessionrow=sessionrow[0]
 	if not tablemanageaccess(sessionrow,userrow):
-		return errorresponse("ERROR_no_permission")
+		return tablerefused(sessionrow,userrow)
 	maxseat=int(sessionrow.get("maxseat") or 9)
 	if automode:
-		# auto 模式: 目標=同場次所有「開放中」的其他桌 (未刪除且 closedtime IS NULL)
-		opentablelist=query(SETTING["dbname"],"""SELECT*FROM "table" WHERE "sessionid"=%s AND "id"!=%s AND "deletetime" IS NULL AND "closedtime" IS NULL ORDER BY "no" ASC,"id" ASC""",[tablerow["sessionid"],tableid],SETTING["dbsetting"]) or []
-		if not opentablelist:
-			return errorresponse("ERROR_request_data_type_error")
-		# auto 模式 targettableno/targettablename 給 null, 前端據此顯示「併入多桌」; 各列去向看 moves 的 totableno/toseatno
-		movedata={
-			"moves": [],
-			"sourcetableno": tablerow.get("no"),
-			"sourcetablename": tablerow.get("name") or "",
-			"targettableno": None,
-			"targettablename": None
-		}
-		# 每張開放桌各自算空位清單 (linkuser 看 sessionplayer 在桌名單, 非 linkuser 看 seating 流水推出的當前座位)
-		emptymap={}
-		for opentable in opentablelist:
-			used=[]
-			lockedseatlist=seatlockread(opentable,maxseat)
-			if sessionrow.get("linkuser"):
-				targetplayers=tableactiveplayers(sessionrow["id"],opentable["id"])
-				for player in targetplayers:
-					used.append(player["seatno"])
-			else:
-				targetcurrent=tablecurrentplayers(sessionrow,opentable["id"])
-				for seat in targetcurrent:
-					if seat.get("player"):
-						used.append(seat["seatno"])
-			empty=[]
-			for seatno in range(1,maxseat+1):
-				if seatno not in used and seatno not in lockedseatlist:
-					empty.append(seatno)
-			emptymap[opentable["id"]]=empty
-		if sessionrow.get("linkuser"):
-			sourceplayers=tableactiveplayers(sessionrow["id"],tableid)
-		else:
-			sourcecurrent=tablecurrentplayers(sessionrow,tableid)
-			sourceplayers=[]
-			for seat in sourcecurrent:
-				if seat.get("player"):
-					sourceplayers.append(seat)
-		totalempty=0
-		for opentable in opentablelist:
-			totalempty=totalempty+len(emptymap[opentable["id"]])
-		# 所有開放桌空位總和不足以容納來源人數 → 比照單桌空位不足回同一個錯
-		if totalempty<len(sourceplayers):
-			return errorresponse("ERROR_request_data_type_error")
-		# 逐人分配: 每次選「目前剩餘空位最多」的桌 (平衡), 座位在該桌空位中隨機取; 明細在交易寫入前組好
-		sqllist=[]
-		for i in range(len(sourceplayers)):
-			picked=None
-			for opentable in opentablelist:
-				if len(emptymap[opentable["id"]])<1:
-					continue
-				if picked is None or len(emptymap[picked["id"]])<len(emptymap[opentable["id"]]):
-					picked=opentable
-			seatno=random.choice(emptymap[picked["id"]])
-			emptymap[picked["id"]].remove(seatno)
-			if sessionrow.get("linkuser"):
-				sqllist.append(["""UPDATE "sessionplayer" SET "tableid"=%s,"seatno"=%s,"updatetime"=NOW() WHERE "id"=%s""",[picked["id"],seatno,sourceplayers[i]["sessionplayerid"]]])
-				movedata["moves"].append({
-					"playername": sourceplayers[i].get("name") or "",
-					"playerid": sourceplayers[i].get("playerid") or "",
-					"fromseatno": sourceplayers[i]["seatno"],
-					"totableno": picked.get("no"),
-					"totablename": picked.get("name") or "",
-					"toseatno": seatno
-				})
-			else:
-				player=sourceplayers[i]["player"]
-				sqllist.append(["""INSERT INTO "seating"("tableid","seatno","buyin","time","name","type","chip","createtime")VALUES(%s,%s,%s,NOW(),%s,%s,%s,NOW())""",[picked["id"],seatno,0,player.get("name") or "","buyin",player.get("chip") or sessionrow.get("chip") or 0]])
-				movedata["moves"].append({
-					"playername": player.get("name") or "",
-					"playerid": "",
-					"fromseatno": sourceplayers[i]["seatno"],
-					"totableno": picked.get("no"),
-					"totablename": picked.get("name") or "",
-					"toseatno": seatno
-				})
-		if not sessionrow.get("linkuser"):
-			sqllist.append(["""UPDATE "seating" SET "deletetime"=NOW() WHERE "tableid"=%s AND "deletetime" IS NULL""",[tableid]])
+		sqllist,movedata=automergesql(sessionrow,tablerow)
+		if sqllist is None:
+			return errorresponse("ERROR_table_seat_not_enough")
 		if sqllist:
 			result=querytransaction(SETTING["dbname"],sqllist,SETTING["dbsetting"])
 			if result is None:
@@ -1379,26 +1379,43 @@ def closetable(request,tableid):
 		return errorresponse("ERROR_session_not_found")
 	sessionrow=sessionrow[0]
 	if not tablemanageaccess(sessionrow,userrow):
-		return errorresponse("ERROR_no_permission")
+		return tablerefused(sessionrow,userrow)
 	data=json.loads(request.body or "{}")
 	closed=boolval(data.get("closed"))
+	movecount=0
 	if closed:
-		# 關桌時把這桌所有還在值班的員工一併下桌。**只關上桌段, 不動工時** ——
-		# 關桌不代表那個人下班了, 他可能馬上被指派到別桌。
-		# 兩件事包在同一個交易: 桌關了人卻還掛在上面, 就會在總覽頁出現查不出原因的鬼資料。
-		# closedtime 與 tablestaff.endtime 都是**語意時間欄**（會顯示、會被拿去算時數），
-		# 一律用 nowtime()（本地牆上時間）。staffwork.py 寫 tablestaff.endtime 用的就是
-		# nowtime()，這裡若寫 SQL 的 NOW() 就會變成**同一張表同一欄兩個時鐘**，
-		# 差一個時區 —— 自動下桌的那一段時數會直接錯 8 小時。見 AGENTS.md「時間欄」。
-		result=querytransaction(SETTING["dbname"],[
-			["""UPDATE "table" SET "closedtime"=%s,"updatetime"=NOW() WHERE "id"=%s""",[nowtime(),tableid]],
-			["""UPDATE "tablestaff" SET "endtime"=%s,"endoperatorid"=%s,"endsource"='autoclose',"updatetime"=NOW() WHERE "tableid"=%s AND "endtime" IS NULL AND "deletetime" IS NULL""",[nowtime(),userrow["id"],tableid]]
-		],SETTING["dbsetting"])
+		# moveplayered=true：先把桌上玩家隨機移到同場次其他桌，位子不夠就整件不做。
+		# 沒帶就維持原本語意（只是不再讓新玩家進桌），多牌桌總覽仍這樣用。
+		sqllist=[]
+		if boolval(data.get("moveplayered")):
+			sqllist,movedata=automergesql(sessionrow,tablerow)
+			if sqllist is None:
+				return errorresponse("ERROR_table_seat_not_enough")
+			movecount=len(movedata["moves"])
+		# 桌上值班的人一併下桌並切工時段：停用之後的時間不屬於這一場，但人還在上班（待命）。
+		# 全部包在同一個交易 —— 桌關了人卻還掛在上面，會在總覽頁出現查不出原因的鬼資料。
+		# closedtime 是語意時間欄，一律用 nowtime()（本地牆上時間）。見 AGENTS.md「時間欄」。
+		for item in releasetablesql(tableid,userrow["id"],"autoclose"):
+			sqllist.append(item)
+		sqllist.append(["""UPDATE "table" SET "closedtime"=%s,"updatetime"=%s WHERE "id"=%s""",[nowtime(),nowtime(),tableid]])
+		result=querytransaction(SETTING["dbname"],sqllist,SETTING["dbsetting"])
 		if result is None:
 			return errorresponse("ERROR_database_error")
+		if 0<movecount:
+			broadcasttablesession(sessionrow)
 	else:
-		query(SETTING["dbname"],"""UPDATE "table" SET "closedtime"=NULL,"updatetime"=NOW() WHERE "id"=%s""",[tableid],SETTING["dbsetting"])
-	return Response({"success": True,"data": {"closed": closed}},status.HTTP_200_OK)
+		# 重新開放：實體桌可能已經被別場用走，或被協會停用
+		if tablerow.get("clubtableid"):
+			clubtablerow=query(SETTING["dbname"],"""SELECT*FROM "clubtable" WHERE "id"=%s AND "deletetime" IS NULL""",[tablerow["clubtableid"]],SETTING["dbsetting"])
+			if not clubtablerow or clubtablerow[0].get("disabledtime"):
+				return errorresponse("ERROR_club_table_disabled")
+			usedrow=query(SETTING["dbname"],"""SELECT 1 FROM "table" WHERE "clubtableid"=%s AND "id"<>%s AND "closedtime" IS NULL AND "deletetime" IS NULL""",[tablerow["clubtableid"],tableid],SETTING["dbsetting"])
+			if usedrow:
+				return errorresponse("ERROR_club_table_used")
+		result=query(SETTING["dbname"],"""UPDATE "table" SET "closedtime"=NULL,"updatetime"=%s WHERE "id"=%s""",[nowtime(),tableid],SETTING["dbsetting"])
+		if result is None:
+			return errorresponse("ERROR_database_error")
+	return Response({"success": True,"data": {"closed": closed,"movecount": movecount}},status.HTTP_200_OK)
 
 @api_view(["DELETE"])
 def deletetable(request,tableid):
@@ -1414,7 +1431,11 @@ def deletetable(request,tableid):
 			sessionrow=sessionrow[0]
 			if tokenuserrow["id"]==sessionrow["userid"] or 4<=int(tokenuserrow["permission"]):
 				# 不論 tablelinked 與否都只軟刪指定的那張桌，避免整場牌桌被硬刪、手牌成孤兒
-				query(SETTING["dbname"],"""UPDATE "table" SET "deletetime"=NOW() WHERE "id"=%s""",[tableid],SETTING["dbsetting"])
+				# 值班的人一併下桌，否則他會一直掛在一張不存在的桌上，再也排不了別桌
+				sqllist=releasetablesql(tableid,tokenuserrow["id"],"autoclose")
+				sqllist.append(["""UPDATE "table" SET "deletetime"=NOW() WHERE "id"=%s""",[tableid]])
+				if querytransaction(SETTING["dbname"],sqllist,SETTING["dbsetting"]) is None:
+					return errorresponse("ERROR_database_error")
 
 				return Response({
 					"success": True,

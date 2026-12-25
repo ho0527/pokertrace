@@ -21,9 +21,10 @@ from function.thing import *
 from function.function import *
 from .initialize import *
 from .authhelper import gettokenuser as commonauthuser
-from .timer import synctimerplayers,linkedcounts,buildtimerstate,broadcasttimerupdate,latestsessionchips,intval,expectedchiptotal
+from .timer import revivetimerplayersql,synctimerplayers,linkedcounts,buildtimerstate,broadcasttimerupdate,latestsessionchips,intval,expectedchiptotal
 from .notification import notifyevent
 from .seatlock import seatlocked,seatlockread
+from .rolehelper import rolelevel,sessionrole
 
 
 def _gettokenuser(request):
@@ -65,11 +66,9 @@ def _sessionstaffed(sessionrow,user):
 	return False
 
 def _caneditsession(sessionrow,user):
-	# 編輯類操作 (報名/確認/取消/晉級/財務/座位): 擁有者、管理員或該場次聘用人員 (sessionstaff/userstaff) 皆可操作。
-	# 刪除/複製類操作不適用本函式, 仍限擁有者/管理員 (_requireowner)。
-	if _requireowner(sessionrow,user):
-		return True
-	return _sessionstaffed(sessionrow,user)
+	# 編輯類操作 (報名/確認/取消/晉級/財務/座位): 擁有者、管理員, 以及裁判與助理。
+	# 發牌員只能打卡與看牌桌列表, 不能動報名與帳務 (2026-12-23 使用者定案的角色層級)。
+	return rolelevel("floor")<=rolelevel(sessionrole(sessionrow,user))
 
 def _sessionended(sessionrow):
 	if not _bool(sessionrow.get("linkuser")):
@@ -178,19 +177,21 @@ def _reentrychip(sessionrow,sessionplayerrow=None):
 		chip=_sessionplayerstartchip(sessionrow,sessionplayerrow)
 	return chip
 
-def _restorereentry(sessionrow,sessionplayerrow,note=""):
+def _restorereentry(sessionrow,sessionplayerrow,note="",tableid=None,seatno=None):
+	# tableid / seatno 有給就直接入座 (牌桌管理從空位放回玩家), 沒給維持未入座。
+	# 兩句包在同一個交易: 只成功一半會變成「已收費但仍是淘汰」或反過來。
 	# Reentry 是一次新的 entry：配發新的入場編號（累計 +1），不沿用原本的舊號。
-	query(SETTING["dbname"],
-		# confirmtime 用 nowtime()（本地），與排座排序的另一把尺 registertime 對齊。見 AGENTS.md「時間欄」。
-		f"""UPDATE "sessionplayer" SET "status"='confirmed',"serialno"=%s,"confirmtime"=%s,"canceltime"=NULL,"updatetime"=NOW(),"deletetime"=NULL,"reentrycount"=COALESCE("reentrycount",0)+1,"startchip"=%s,"tableid"=NULL,"seatno"=NULL,"note"=%s WHERE "id"=%s""",
-		[_nextserialno(sessionrow["id"]),nowtime(),_reentrychip(sessionrow,sessionplayerrow),note,sessionplayerrow["id"]],
-		SETTING["dbsetting"]
-	)
-	query(SETTING["dbname"],
-		f"""UPDATE "sessiontimerplayer" SET "status"='active',"eliminatedtime"=NULL,"place"=NULL,"deletetime"=NULL,"updatetime"=NOW() WHERE "sessionid"=%s AND "sessionplayerid"=%s""",
-		[sessionrow["id"],sessionplayerrow["id"]],
-		SETTING["dbsetting"]
-	)
+	# confirmtime 用 nowtime()（本地），與排座排序的另一把尺 registertime 對齊。見 AGENTS.md「時間欄」。
+	sqllist=[["""UPDATE "sessionplayer" SET "status"='confirmed',"serialno"=%s,"confirmtime"=%s,"canceltime"=NULL,"updatetime"=NOW(),"deletetime"=NULL,"reentrycount"=COALESCE("reentrycount",0)+1,"startchip"=%s,"tableid"=%s,"seatno"=%s,"note"=%s WHERE "id"=%s AND COALESCE("reentrycount",0)=%s""",
+		[_nextserialno(sessionrow["id"]),nowtime(),_reentrychip(sessionrow,sessionplayerrow),tableid,seatno,note,sessionplayerrow["id"],_int(sessionplayerrow.get("reentrycount"),0)]]]
+	for item in revivetimerplayersql(sessionrow["id"],sessionplayerrow["id"]):
+		sqllist.append(item)
+	# 上面的 reentrycount 條件擋連按兩下：第二次讀到的次數已經過期，一列都不會更新，不會收兩次費用
+	result=querytransaction(SETTING["dbname"],sqllist,SETTING["dbsetting"])
+	if result is None:
+		return errorresponse("ERROR_database_error")
+	if result[0]==0:
+		return errorresponse("ERROR_player_not_eliminated")
 	state=buildtimerstate(sessionrow["id"])
 	if state is not None:
 		broadcasttimerupdate(sessionrow["id"],state)
@@ -1016,7 +1017,7 @@ try:
 		# 所以兩者本來就該相等; 不相等表示有多發/短發, 或是還沒把碼量記錄上來。
 		# 用共用的 expectedchiptotal, 與大螢幕平均碼量的分母同一套公式, 不會兩邊算出不同答案。
 		expectedchipcount=expectedchiptotal(sessionrow,rows)
-		tablerows=query(SETTING["dbname"],f"""SELECT "id","no","token","closedtime","lockedseatlist" FROM "table" WHERE "sessionid"=%s AND "deletetime" IS NULL ORDER BY "no" ASC""",[sessionid],SETTING["dbsetting"])
+		tablerows=query(SETTING["dbname"],f"""SELECT "id","no","token","closedtime","lockedseatlist","seatlimit" FROM "table" WHERE "sessionid"=%s AND "deletetime" IS NULL ORDER BY "no" ASC""",[sessionid],SETTING["dbsetting"])
 		advancetargets=_multidaytargets(sessionid)
 
 		# 收據抬頭用：場地名稱、系列賽名稱（若此場次被系列賽包住）、開賽時間

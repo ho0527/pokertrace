@@ -1081,6 +1081,33 @@ function fillselect(id,row,group){
         field(id).innerHTML=html
 }
 
+// 裁判與助理可以在僱主的協會開場次，場次歸主辦者。查不到時只是少了這些選項，不擋建立。
+function loadvenueclub(html,ownlist){
+	ajax("GET",AJAXURL+"getvenuelist",function(event,data){
+		if(data["success"]){
+			for(let i=0;i<data["data"].length;i=i+1){
+				const ITEM=data["data"][i]
+				let repeated=false
+				for(let j=0;j<ownlist.length;j=j+1){
+					if(ownlist[j]["id"]==ITEM["id"]){
+						repeated=true
+					}
+				}
+				if(!repeated&&!ITEM["limited"]&&(ITEM["role"]=="floor"||ITEM["role"]=="assistant")){
+					html=html+"<option value=\""+ITEM["id"]+"\">"+escapehtml(ITEM["name"])+"("+escapehtml(TRANSLATE[LANGUAGE]["venuepage"]["ownersuffix"].replace("{name}",ITEM["ownername"]))+")</option>"
+				}
+			}
+		}
+		field("clubid").innerHTML=html
+		flowstate["loadingclubed"]=true
+		loadtempdata()
+	},null,[
+		["Authorization","Bearer "+weblsget(WEBLSNAME+"token")]
+	],{
+		"silent": true
+	})
+}
+
 function loadclublist(){
 	ajax("GET",AJAXURL+"getclublist",function(event,data){
 		let row=[]
@@ -1091,9 +1118,7 @@ function loadclublist(){
 			for(i=0;i<row.length;i=i+1){
 				html=html+"<option value=\""+row[i]["id"]+"\">"+row[i]["name"]+"("+row[i]["ps"]+")</option>"
 			}
-			field("clubid").innerHTML=html
-			flowstate["loadingclubed"]=true
-			loadtempdata()
+			loadvenueclub(html,row)
 			return
 		}
 		handlerequestfailure(data)

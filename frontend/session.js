@@ -16,7 +16,6 @@ let settingtypes={
 	"stack": [],
 	"event": []
 }
-let settingsessionlist=[]
 let relationtype="satellite"
 let relationpage={
 	"satelliteoutgoing": 1,
@@ -187,7 +186,8 @@ function canviewsessionsettings(row){
 	if(!row){
 		return false
 	}
-	if(row["isown"]||row["isadmin"]||row["isstaff"]){
+	// 發牌員只能打卡與看牌桌列表，場次設定要裁判以上
+	if(row["isown"]||row["isadmin"]||(row["isstaff"]&&(row["accessrole"]=="floor"||row["accessrole"]=="assistant"||row["accessrole"]=="owner"))){
 		return true
 	}
 	return false
@@ -897,10 +897,11 @@ function initsessiontabletools(){
 		// 整段重建前先保存 #tableboardentry(多牌桌總覽入口), 重建後插回, 避免被 innerHTML 抹除
 		let tableboardentry=domgetid("tableboardentry")
 		controls.innerHTML=`
-			<input type="number" min="1" inputmode="numeric" class="bg-zinc-700 text-white rounded px-3 py-2" id="tablesearch" placeholder="${sessionpagetext("tpltablenoplaceholder","牌桌編號")}">
-			<input type="button" class="bg-blue-600 hover:bg-blue-700 px-4 py-2 rounded" id="tablesearchbutton" value="${sessionpagetext("tplsearch","搜尋")}">
-			<a href="newtable.html" class="bg-emerald-600 hover:bg-emerald-700 px-4 py-2 rounded" id="newtable">${sessionpagetext("tpladdtable","新增牌桌")}</a>
-			<input type="button" class="hidden bg-red-600 hover:bg-red-700 px-4 py-2 rounded cursor-pointer" id="deletetable" value="${sessionpagetext("tpldeletealltable","刪除所有牌桌")}">
+			<input type="number" min="1" inputmode="numeric" class="min-h-12 rounded-2xl bg-zinc-700 px-4 text-white" id="tablesearch" placeholder="${sessionpagetext("tpltablenoplaceholder","牌桌編號")}">
+			<input type="button" class="bg-blue-600 hover:bg-blue-700 inline-flex min-h-12 items-center justify-center rounded-2xl px-6 text-sm font-bold text-white cursor-pointer transition" id="tablesearchbutton" value="${sessionpagetext("tplsearch","搜尋")}">
+			<a href="newtable.html" class="bg-emerald-600 hover:bg-emerald-700 inline-flex min-h-12 items-center justify-center rounded-2xl px-6 text-sm font-bold text-white cursor-pointer transition" id="newtable">${sessionpagetext("tpladdtable","新增牌桌")}</a>
+			<input type="button" class="hidden bg-emerald-600 hover:bg-emerald-700 inline-flex min-h-12 items-center justify-center rounded-2xl px-6 text-sm font-bold text-white cursor-pointer transition" id="linkclubtable" value="${sessionpagetext("linkclubtable","關聯協會牌桌")}">
+			<input type="button" class="hidden bg-red-600 hover:bg-red-700 inline-flex min-h-12 items-center justify-center rounded-2xl px-6 text-sm font-bold text-white cursor-pointer transition" id="deletetable" value="${sessionpagetext("tpldeletealltable","刪除所有牌桌")}">
 		`
 		if(tableboardentry){
 			domgetid("newtable").insertAdjacentElement("afterend",tableboardentry)
@@ -912,6 +913,14 @@ function initsessiontabletools(){
 			domgetid("newtable").classList.add("hidden")
 		}else{
 			domgetid("newtable").classList.remove("hidden")
+		}
+	}
+	const LINKBUTTON=domgetid("linkclubtable")
+	if(LINKBUTTON){
+		LINKBUTTON.classList.toggle("hidden",!canviewsessionsettings(currentsession)||!currentsession["owned"]||!currentsession["clubid"]||tablelinked==true)
+		if(!LINKBUTTON.dataset.binded){
+			LINKBUTTON.dataset.binded="1"
+			LINKBUTTON.addEventListener("click",openclubtablelink)
 		}
 	}
 	if(domgetid("deletetable")&&!canviewsessionsettings(currentsession)){
@@ -942,6 +951,115 @@ function initsessiontabletools(){
 			sessiontablepage=1
 			rendersessiontablelist()
 		})
+	}
+}
+
+// 關聯協會牌桌：從這一場所屬的協會勾選牌桌，送 addclubtable。
+function openclubtablelink(){
+	ajax("GET",AJAXURL+"getclubtablelist/"+currentsession["clubid"],function(event,data){
+		if(data["success"]){
+			let html=""
+			let freecount=0
+			for(let i=0;i<data["data"].length;i=i+1){
+				const ITEM=data["data"][i]
+				let text=sessionpagetext("linkclubfree","空桌")
+				let disabled=""
+				for(let j=0;j<sessiontables.length;j=j+1){
+					if(sessiontables[j]["no"]==ITEM["no"]&&!sessiontables[j]["closedtime"]&&!sessiontables[j]["clubtableid"]){
+						text=sessionpagetext("linkclubmerge","會關聯到這一場現有的第 {no} 桌").replace("{no}",ITEM["no"])
+					}
+				}
+				if(ITEM["disabled"]){
+					text=sessionpagetext("linkclubdisabled","已停用")
+					disabled="disabled"
+				}else if(String(ITEM["sessionid"])==String(sessionid)){
+					text=sessionpagetext("linkclubhere","已在這一場")
+					disabled="disabled"
+				}else if(ITEM["sessionid"]){
+					text=sessionpagetext("linkclubused","「{name}」使用中").replace("{name}",ITEM["sessionname"])
+					disabled="disabled"
+				}
+				if(!disabled){
+					freecount=freecount+1
+				}
+				html=html+`
+					<label class="flex min-h-12 items-center gap-3 rounded-2xl bg-zinc-800 px-4 py-2 ${disabled?"opacity-50":"cursor-pointer"}">
+						<input type="checkbox" class="linkclubcheck h-5 w-5 shrink-0 accent-emerald-500" value="${ITEM["id"]}" ${disabled}>
+						<span class="min-w-0"><span class="block font-bold">${sessionpagetext("linkclubseat","第 {no} 桌（{count} 座）").replace("{no}",ITEM["no"]).replace("{count}",ITEM["seatlimit"])}</span><span class="block text-sm text-zinc-400">${safehtml(text)}</span></span>
+					</label>
+				`
+			}
+			let submithtml=""
+			if(0<freecount){
+				submithtml=`<input type="button" class="linkclubsubmit min-h-12 cursor-pointer rounded-2xl bg-emerald-600 px-5 text-sm font-bold text-white transition hover:bg-emerald-500" value="${sessionpagetext("linkclubsubmit","關聯")}">`
+			}
+			if(!html){
+				html=`<p class="text-sm text-zinc-400">${sessionpagetext("linkclubempty","這個協會還沒有建立牌桌。")}</p>`
+			}
+			const DIALOG=doccreate("dialog")
+			DIALOG.className="w-full max-w-md bg-transparent p-4"
+			DIALOG.setAttribute("aria-labelledby","linkclubtitle")
+			DIALOG.innerHTML=`
+				<div class="rounded-2xl border border-zinc-700 bg-zinc-900 p-5 text-white">
+					<div class="text-lg font-bold" id="linkclubtitle">${sessionpagetext("linkclubtable","關聯協會牌桌")}</div>
+					<p class="mt-2 text-sm text-zinc-400">${safehtml(sessionpagetext("linkclubhint","勾選「{name}」的牌桌，關聯後會出現在這一場和牌桌管理。").replace("{name}",currentsession["clubname"]))}</p>
+					<div class="mt-4 grid max-h-[50vh] gap-2 overflow-y-auto">${html}</div>
+					<p class="linkcluberror mt-3 text-sm font-bold text-rose-300" role="alert"></p>
+					<div class="mt-4 flex flex-wrap items-center justify-between gap-2">
+						<a href="tablemanage.html?clubid=${currentsession["clubid"]}&tab=asset" class="text-sm text-emerald-400 hover:underline">${sessionpagetext("linkclubmanage","前往牌桌管理")}</a>
+						<div class="flex gap-2">
+							<input type="button" class="linkclubcancel min-h-12 cursor-pointer rounded-2xl bg-zinc-700 px-5 text-sm font-bold text-white transition hover:bg-zinc-600" value="${smt("cancel","取消")}">
+							${submithtml}
+						</div>
+					</div>
+				</div>
+			`
+			document.body.appendChild(DIALOG)
+			DIALOG.addEventListener("close",function(){
+				DIALOG.remove()
+			})
+			DIALOG.querySelector(".linkclubcancel").addEventListener("click",function(){
+				DIALOG.close()
+			})
+			if(submithtml){
+				DIALOG.querySelector(".linkclubsubmit").addEventListener("click",function(event){
+					saveclubtablelink(DIALOG,event.target)
+				})
+			}
+			DIALOG.showModal()
+		}else{
+			pttoast(pterror(data["data"]),"error")
+		}
+	},null,[
+		["Authorization","Bearer "+weblsget(WEBLSNAME+"token")]
+	],{
+		"loadingtarget": "#tablemain"
+	})
+}
+
+function saveclubtablelink(dialog,button){
+	const CHECKLIST=dialog.querySelectorAll(".linkclubcheck:checked")
+	const ERRORTEXT=dialog.querySelector(".linkcluberror")
+	let idlist=[]
+	for(let i=0;i<CHECKLIST.length;i=i+1){
+		idlist.push(Number(CHECKLIST[i].value))
+	}
+	if(idlist.length<1){
+		ERRORTEXT.textContent=sessionpagetext("linkclubneed","請先勾選牌桌")
+	}else{
+		button.disabled=true
+		ajax("POST",AJAXURL+"addclubtable/"+sessionid,function(event,data){
+			button.disabled=false
+			if(data["success"]){
+				dialog.close()
+				pttoast(sessionpagetext("linkclubdone","已關聯 {count} 張協會牌桌").replace("{count}",idlist.length),"success")
+				loadsessiondata(true)
+			}else{
+				ERRORTEXT.textContent=pterror(data["data"])
+			}
+		},JSON.stringify({ "clubtableidlist": idlist }),[
+			["Authorization","Bearer "+weblsget(WEBLSNAME+"token")]
+		],null)
 	}
 }
 
@@ -1003,6 +1121,9 @@ function rendersessiontablelist(){
 		let closedbadge=""
 		if(closed){
 			closedbadge=` <span class="rounded-full border border-rose-500/40 bg-rose-500/10 px-2 py-0.5 text-xs font-bold text-rose-300">${smt("closedbadge","已關閉")}</span>`
+		}
+		if(rows[i]["clubtableid"]){
+			closedbadge=closedbadge+` <span class="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-xs font-bold text-emerald-300">${sessionpagetext("linkclubbadge","協會牌桌")}</span>`
 		}
 		let managehtml=""
 		if(sessioncanmanagetable()){
@@ -2341,14 +2462,16 @@ function loadsessiondata(silent){
 			profittext=winprice
 			profitclass="text-red-400"
 		}
-		if(row["owned"]==true&&row["isown"]==true){
+		if(row["owned"]==true){
+			// 主辦場次的 reentrycount/rebuycount/addoncount 是上限設定值, 不是實際花費, 上面的公式只適用個人記錄場次。
+			// 有參賽的人用 myregistration.profit; 主辦者、員工、還沒報名的人沒有盈虧, 顯示「-」
 			profittext="-"
 			profitclass="text-zinc-400"
-		}else if(row["owned"]==true&&row["linkuser"]==true&&(row["myregistrationstatus"]=="confirmed"||row["myregistrationstatus"]=="advanced")&&row["myregistration"]){
-			// 主辦場次(自己以玩家身分關聯): session 表 reentrycount/rebuycount/addoncount 是上限設定值, 比照 sessionlist.js getprofitdata 改用 myregistration.profit; 新公式只留給個人記錄場次
-			let profit=row["myregistration"]["profit"]||0
-			profittext=(0<=profit?"+":"")+profit
-			profitclass=0<=profit?"text-green-400":"text-red-400"
+			if(row["isown"]!=true&&row["linkuser"]==true&&(row["myregistrationstatus"]=="confirmed"||row["myregistrationstatus"]=="advanced")&&row["myregistration"]){
+				let profit=row["myregistration"]["profit"]||0
+				profittext=(0<=profit?"+":"")+profit
+				profitclass=0<=profit?"text-green-400":"text-red-400"
+			}
 		}
 		tablelinked=row["tablelinked"]
 
@@ -2752,18 +2875,17 @@ function loadsettingdata(){
 				settingtypes=data["data"]
 				rendersessiondetailinfo(currentsession)
 			}
-		},null,settingauthheaders(),{
-			loadingtarget: "#sessionmain"
-		})
+		},null,settingauthheaders())
 		return
 	}
+	// 遮罩只蓋設定區: 這兩份資料只有設定表單要用, 回來時會重畫表單, 蓋住可避免使用者輸入到一半被洗掉
 	ajax("GET",AJAXURL+"getclublist",function(event,data){
 		if(data["success"]){
 			settingclubs=data["data"]||[]
 			rendersettings(getactivesettingtab())
 		}
 	},null,settingauthheaders(),{
-		loadingtarget: "#sessionmain"
+		"loadingtarget": "#othertab-settings"
 	})
 	ajax("GET",AJAXURL+"gettypelist",function(event,data){
 		if(data["success"]){
@@ -2772,19 +2894,7 @@ function loadsettingdata(){
 			rendersettings(getactivesettingtab())
 		}
 	},null,settingauthheaders(),{
-		loadingtarget: "#sessionmain"
-	})
-	ajax("GET",AJAXURL+"getsessionlist?limit=200",function(event,data){
-		if(data["success"]){
-			let payload=data["data"]
-			settingsessionlist=payload["sessions"]||payload||[]
-			let active=document.querySelector(".settings-side-btn.bg-emerald-600")
-			if(active&&active.dataset.setting=="relation"){
-				rendersettings("relation")
-			}
-		}
-	},null,settingauthheaders(),{
-		loadingtarget: "#sessionmain"
+		"loadingtarget": "#othertab-settings"
 	})
 }
 
@@ -3046,18 +3156,28 @@ function rendersettinggame(){
 		pttoast(sessionpagetext("importedprefix","已匯入 ")+(set["name"]||sessionpagetext("chipsetdefault","籌碼組合")),"success")
 	})
 	bindchipremove()
-	// 再入通常跟買入同價：改買入時，若再入欄位還跟買入的舊值相同，就一起帶過去；
-	// 使用者已經把再入改成不同的值時不動它
-	let reentrysynclist=[["setbuyin","setreentrybuyin"],["setbuyinfee","setreentryfee"],["setchip","setreentrychip"]]
-	for(let i=0;i<reentrysynclist.length;i=i+1){
-		let source=domgetid(reentrysynclist[i][0])
-		let target=domgetid(reentrysynclist[i][1])
-		source.dataset.previousvalue=source.value
+	// 改買入費／買入服務費／買入籌碼時，對應欄位直接跟著變成同值；要設不同值就在改完買入後再改該欄。
+	// 錦標賽只帶動再入；限時錦標賽與現金局連重買、增購一起帶動
+	let feesynclist=[
+		["setbuyin","setreentrybuyin"],
+		["setbuyinfee","setreentryfee"],
+		["setchip","setreentrychip"]
+	]
+	if(currentsession["gametype"]=="limited"||currentsession["gametype"]=="cash"){
+		feesynclist.push(
+			["setbuyin","setrebuybuyin"],
+			["setbuyinfee","setrebuyfee"],
+			["setchip","setrebuychip"],
+			["setbuyin","setaddonbuyin"],
+			["setbuyinfee","setaddonfee"],
+			["setchip","setaddonchip"]
+		)
+	}
+	for(let i=0;i<feesynclist.length;i=i+1){
+		let source=domgetid(feesynclist[i][0])
+		let target=domgetid(feesynclist[i][1])
 		source.addEventListener("input",function(event){
-			if(target.value==source.dataset.previousvalue){
-				target.value=source.value
-			}
-			source.dataset.previousvalue=source.value
+			target.value=source.value
 		})
 	}
 	onclick("#savesettinggame",function(element,event){
@@ -3221,52 +3341,6 @@ function rendersettingresult(){
 				pttoast(pterror(data["data"]||sessionresulttext("savefail","儲存失敗")),"error")
 			}
 		},str(payload),settingauthheaders())
-	})
-}
-
-function relationoptions(type){
-	let selected={}
-	let rows=currentsession["relations"]||[]
-	for(let i=0;i<rows.length;i=i+1){
-		if(rows[i]["relationtype"]==type){
-			selected[rows[i]["targetid"]]=true
-		}
-	}
-	let html=""
-	for(let i=0;i<settingsessionlist.length;i=i+1){
-		let item=settingsessionlist[i]
-		if(String(item["id"])==String(sessionid)){
-			continue
-		}
-		html=html+`<label class="flex items-center gap-2 bg-zinc-700/40 rounded px-3 py-2"><input type="checkbox" class="relationcheck" data-type="${safehtml(type)}" value="${safehtml(item["id"])}" ${selected[item["id"]]?"checked":""}>${safehtml(item["name"])} #${safehtml(item["token"])}</label>`
-	}
-	if(!html){
-		html=`<div class="text-zinc-500">${sessionpagetext("tplnorelation","沒有可關聯的賽事")}</div>`
-	}
-	return html
-}
-
-function rendersettingrelation(){
-	innerhtml("#settingscontent",`
-		<div class="text-lg font-semibold mb-4">${sessionpagetext("tplseriesrelation","賽事關聯")}</div>
-		<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-			<div>
-				<div class="font-semibold text-zinc-200 mb-2">${sessionpagetext("tplsatelliterelation","衛星賽關聯")}</div>
-				<div class="space-y-2 max-h-64 overflow-auto">${relationoptions("satellite")}</div>
-				<input type="button" class="mt-3 bg-emerald-600 hover:bg-emerald-700 px-3 py-2 rounded" id="savesatellite" value="${sessionpagetext("tplsavesatellite","儲存衛星賽關聯")}">
-			</div>
-			<div>
-				<div class="font-semibold text-zinc-200 mb-2">${sessionpagetext("tplmultidayrelation","多日賽關聯")}</div>
-				<div class="space-y-2 max-h-64 overflow-auto">${relationoptions("multiday")}</div>
-				<input type="button" class="mt-3 bg-emerald-600 hover:bg-emerald-700 px-3 py-2 rounded" id="savemultiday" value="${sessionpagetext("tplsavemultiday","儲存多日賽關聯")}">
-			</div>
-		</div>
-	`,false)
-	onclick("#savesatellite",function(element,event){
-		saverelations(element,"satellite")
-	})
-	onclick("#savemultiday",function(element,event){
-		saverelations(element,"multiday")
 	})
 }
 
@@ -3467,29 +3541,6 @@ function savesettings(element,payload){
 			pttoast(data["data"]||"儲存失敗","error")
 		}
 	},str(payload),settingauthheaders())
-}
-
-function saverelations(element,type){
-	let checks=document.querySelectorAll(`.relationcheck[data-type="${type}"]:checked`)
-	let ids=[]
-	for(let i=0;i<checks.length;i=i+1){
-		ids.push(int(checks[i].value))
-	}
-	element.disabled=true
-	ajax("PUT",AJAXURL+"editsessionrelations/"+sessionid,function(event,data){
-		element.disabled=false
-		if(data["success"]){
-			currentsession["relationdata"]=data["data"]
-			currentsession["relations"]=data["data"]["outgoing"]||[]
-			pttoast(sessionpagetext("savesuccess","儲存成功"),"success")
-			rendersettingrelation()
-		}else{
-			pttoast(pterror(data["data"]||"儲存失敗"),"error")
-		}
-	},str({
-		"relationtype": type,
-		"targetids": ids
-	}),settingauthheaders())
 }
 
 function renderrelationpage(type){
@@ -4554,19 +4605,16 @@ function staffworkrowhtml(item){
 	if(item["selfstarted"]){
 		selfbadge=` <span class="rounded-full border border-zinc-600 bg-zinc-800 px-2 py-0.5 text-xs text-zinc-300">${staffworktext("selfmark","自己按的")}</span>`
 	}
-	// 上桌／下桌是在多牌桌總覽做的（桌子在那裡）。這裡只顯示結果，
-	// 但自己那一列給一個入口 —— 否則員工不會知道要去哪裡選桌。
+	// 上桌／下桌由助理以上在多牌桌總覽或牌桌管理安排，這裡只顯示結果。
 	let tablehtml=`<span class="text-zinc-600">-</span>`
 	if(item["ontableed"]){
 		tablehtml=safehtml(item["tablename"]||item["tableno"]||item["tableid"])
 	}
-	if(item["selfed"]){
-		tablehtml=tablehtml+`<div class="mt-1"><a href="tableboard.html?id=${safehtml(sessionid)}" class="text-xs text-emerald-400 hover:underline">${staffworktext("picktable","去選桌")}</a></div>`
-	}
 	// 單場覆寫只有 sessionstaff 來源的人才改得了（sessionstaff.hourlyrate 是那張表的欄位）。
 	// 留白 = 清除覆寫、回去沿用全域預設；0 = 這場真的無給職。兩者不同。
 	let ratehtml=`<span class="text-zinc-600">${staffworktext("ratenone","未設定")}</span>`
-	if(item["ratesource"]!="none"){
+	// 時薪與金額只有主辦者和本人看得到，後端對其他人不回這兩個欄位
+	if(item["ratesource"]&&item["ratesource"]!="none"){
 		ratehtml=safehtml(item["hourlyrate"])+`<div class="text-xs text-zinc-500">${item["ratesource"]=="sessionstaff"?staffworktext("ratesession","本場覆寫"):staffworktext("rateglobal","全域預設")}</div>`
 	}
 	if(item["source"]=="sessionstaff"&&canviewsessionsettings(currentsession)){
@@ -4607,7 +4655,7 @@ function staffworkrowhtml(item){
 			<td class="py-2 px-2">${tablehtml}</td>
 			<td class="py-2 px-2">${staffminutetext(item["totalminute"])}<div class="text-xs text-zinc-500">${staffworktext("billing","計費")} ${staffminutetext(item["billingminute"])}</div></td>
 			<td class="py-2 px-2">${ratehtml}</td>
-			<td class="py-2 px-2">${item["ratesource"]=="none"?`<span class="text-zinc-600">-</span>`:safehtml(item["amount"])}</td>
+			<td class="py-2 px-2">${!item["ratesource"]||item["ratesource"]=="none"?`<span class="text-zinc-600">-</span>`:safehtml(item["amount"])}</td>
 			<td class="py-2 px-2">${buttonhtml}</td>
 		</tr>
 	`
@@ -4653,6 +4701,8 @@ function renderstaffwork(){
 	}
 	let totalminute=0
 	let totalamount=0
+	// 金額只有主辦者看得到全部；其他人加總出來會是錯的數字，改顯示「-」
+	let amounthtml="-"
 	let workingcount=0
 	let bodyhtml=""
 	for(let i=0;i<stafflist.length;i=i+1){
@@ -4663,6 +4713,9 @@ function renderstaffwork(){
 		}
 		bodyhtml=bodyhtml+staffworkrowhtml(stafflist[i])
 	}
+	if(staffworkdata["role"]=="owner"){
+		amounthtml=totalamount
+	}
 	innerhtml("#staffworkcontent",`
 		<div class="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
 			<div class="rounded-2xl border border-zinc-800 bg-zinc-950/70 p-4">
@@ -4671,7 +4724,7 @@ function renderstaffwork(){
 			</div>
 			<div class="rounded-2xl border border-zinc-800 bg-zinc-950/70 p-4">
 				<div class="text-xs text-zinc-500">${staffworktext("cardtotalamount","本場總金額")}</div>
-				<div class="mt-1 text-2xl font-bold">${totalamount}</div>
+				<div class="mt-1 text-2xl font-bold">${amounthtml}</div>
 			</div>
 			<div class="rounded-2xl border border-zinc-800 bg-zinc-950/70 p-4">
 				<div class="text-xs text-zinc-500">${staffworktext("cardworking","上班中")}</div>
@@ -4829,20 +4882,15 @@ function bindstaffassign(){
 
 function staffclock(action,staffuserid){
 	// 打卡端點是**個人層級**的（不吃 sessionid）—— 場次歸屬由上桌帶入。
-	ajax("POST",AJAXURL+action,function(event,data){
-		if(data["success"]){
-			pttoast(staffworktext(action+"ok",staffworktext("shiftok","已更新")),"success")
-			loadstaffwork()
-		}else{
-			pttoast(pterror(data["data"]||staffworktext("clockfail","打卡失敗")),"error")
+	// 自己的卡要帶位置，所以不傳 staffuserid，交給共用函式定位；替別人打的才帶。
+	let list=staffworkdata["stafflist"]||[]
+	let targetid=int(staffuserid)
+	for(let i=0;i<list.length;i=i+1){
+		if(list[i]["selfed"]&&int(list[i]["staffuserid"])==targetid){
+			targetid=null
 		}
-	},str({
-		"staffuserid": int(staffuserid)
-	}),[
-		["Authorization","Bearer "+weblsget(WEBLSNAME+"token")]
-	],{
-		loadingtarget: "#staffworkcontent"
-	})
+	}
+	ptsendshiftaction(action,targetid,loadstaffwork)
 }
 
 function selectsessionothertab(tab){

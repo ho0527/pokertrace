@@ -22,6 +22,7 @@ from . import timer
 from . import type
 from . import user
 from . import usernote
+from . import venue
 # from . import connect
 
 urlpatterns=[
@@ -181,6 +182,20 @@ urlpatterns=[
     re_path(r"^deletestaffworklog/(?P<worklogid>[^/]+)$",staffwork.deletestaffworklog,name="deletestaffworklog"),
     re_path(r"^editstaffrate/(?P<staffid>[^/]+)$",staffwork.editstaffrate,name="editstaffrate"),
     re_path(r"^editsessionstaffrate/(?P<sessionstaffid>[^/]+)$",staffwork.editsessionstaffrate,name="editsessionstaffrate"),
+
+    re_path(r"^getvenuelist$",venue.getvenuelist,name="getvenuelist"),
+    re_path(r"^getvenueboard/(?P<clubid>[^/]+)$",venue.getvenueboard,name="getvenueboard"),
+    re_path(r"^getclubtablelist/(?P<clubid>[^/]+)$",venue.getclubtablelist,name="getclubtablelist"),
+    re_path(r"^newclubtable/(?P<clubid>[^/]+)$",venue.newclubtable,name="newclubtable"),
+    re_path(r"^editclubtable/(?P<clubtableid>[^/]+)$",venue.editclubtable,name="editclubtable"),
+    re_path(r"^deleteclubtable/(?P<clubtableid>[^/]+)$",venue.deleteclubtable,name="deleteclubtable"),
+    re_path(r"^addclubtable/(?P<sessionid>[^/]+)$",venue.addclubtable,name="addclubtable"),
+    re_path(r"^lockseat/(?P<tableid>[^/]+)$",venue.lockseat,name="lockseat"),
+    re_path(r"^returntableplayer/(?P<tableid>[^/]+)$",venue.returntableplayer,name="returntableplayer"),
+    re_path(r"^editclubsetting/(?P<clubid>[^/]+)$",venue.editclubsetting,name="editclubsetting"),
+    re_path(r"^getdealercontrol$",venue.getdealercontrol,name="getdealercontrol"),
+    re_path(r"^checkpunchrange$",venue.checkpunchrange,name="checkpunchrange"),
+    re_path(r"^requeststaff$",venue.requeststaff,name="requeststaff"),
 
     re_path(r"^parsestructure$",structureparse.parsestructure,name="parsestructure"),
 

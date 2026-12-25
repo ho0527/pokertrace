@@ -16,6 +16,7 @@
    排程失敗不可以拖垮 web 請求處理。
 """
 
+import datetime
 import threading
 
 from apscheduler.schedulers.background import BackgroundScheduler
@@ -30,6 +31,10 @@ from .notification import notifyevent,notifyeventbatch
 # 代表使用者實際收到通知的時間會落在開始前 9～10 分鐘之間，誤差可接受。
 SCHEDULEINTERVALSECOND=60
 STARTNOTIFYLEADMINUTE=10
+
+# 打卡定位座標的保存天數（人工決策 90 天）。到期只清座標，距離與工時照留。
+PUNCHLOCATIONKEEPDAY=90
+PUNCHLOCATIONCLEANHOUR=24
 
 schedulerstarted=False
 schedulerstartlock=threading.Lock()
@@ -180,6 +185,18 @@ def runstartnotify():
 		printcolorhaveline("fail","[scheduler] runstartnotify failed: %s"%error,"")
 
 
+def runpunchlocationclean():
+	"""清掉超過保存期限的打卡座標。重跑無害，6 個 worker 各跑一次也沒關係。"""
+	try:
+		query(SETTING["dbname"],"""
+			UPDATE "staffworkshift" SET "startlatitude"=NULL,"startlongitude"=NULL,"endlatitude"=NULL,"endlongitude"=NULL
+			WHERE COALESCE("endtime","starttime")<%s::timestamptz-(%s*INTERVAL '1 day')
+			  AND ("startlatitude" IS NOT NULL OR "endlatitude" IS NOT NULL)
+		""",[nowtime(),PUNCHLOCATIONKEEPDAY],SETTING["dbsetting"])
+	except Exception as error:
+		printcolorhaveline("fail","[scheduler] runpunchlocationclean failed: %s"%error,"")
+
+
 def startscheduler():
 	"""
 	啟動排程。由 asgi.py 在應用載入時呼叫。
@@ -207,6 +224,17 @@ def startscheduler():
 				max_instances=1,
 				# 啟動當下不要立刻跑, 讓 web 先起來
 				misfire_grace_time=30
+			)
+			# 服務常常不到一天就重啟，只排「每 24 小時」會永遠輪不到，所以啟動後 5 分鐘先跑一次
+			scheduler.add_job(
+				runpunchlocationclean,
+				"interval",
+				hours=PUNCHLOCATIONCLEANHOUR,
+				id="punchlocationclean",
+				next_run_time=datetime.datetime.now(scheduler.timezone)+datetime.timedelta(minutes=5),
+				coalesce=True,
+				max_instances=1,
+				misfire_grace_time=3600
 			)
 			scheduler.start()
 			schedulerstarted=True

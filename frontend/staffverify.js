@@ -77,5 +77,8 @@ if(!token){
 		}
 	},null,[
 		["Authorization","Bearer "+weblsget(WEBLSNAME+"token")]
-	])
+	],{
+		// verifystaff 雖是 GET 但會用掉邀請連結, 補送會讓第二次誤報連結失效
+		"retryed": false
+	})
 }

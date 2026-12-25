@@ -1206,6 +1206,20 @@ window.ptsetfieldmessage=ptsetfieldmessage
 window.ptvalidatefield=ptvalidatefield
 window.ptbindfieldvalidation=ptbindfieldvalidation
 
+// 權限不足時後端會附上「需要什麼角色、你是什麼角色、可以找誰」。
+// 在這裡換成完整說明，各頁原本的 pttoast(data["data"]) 就會直接顯示，不必逐頁改。
+function ptrolerefused(data){
+	if(data&&data["success"]==false&&data["detail"]&&data["detail"]["needrole"]&&data["detail"]["contact"]&&typeof TRANSLATE!="undefined"&&TRANSLATE[LANGUAGE]&&TRANSLATE[LANGUAGE]["venuepage"]){
+		const TEXT=TRANSLATE[LANGUAGE]["venuepage"]
+		const DETAIL=data["detail"]
+		let text=TEXT["rolerefused"]
+		if(data["data"]=="ERROR_session_not_clean"){
+			text=TEXT["cleanrefused"]
+		}
+		data["data"]=text.replace("{need}",TEXT["role"+DETAIL["needrole"]]).replace("{role}",TEXT["role"+(DETAIL["role"]||"none")]).replace("{contactrole}",TEXT["role"+DETAIL["contact"]["role"]]).replace("{name}",DETAIL["contact"]["name"])
+	}
+}
+
 function ptajaxloadingtarget(options){
 	if(options&&options["loadingtarget"]!=undefined){
 		return options["loadingtarget"]
@@ -1215,11 +1229,14 @@ function ptajaxloadingtarget(options){
 
 if(typeof window.ajax=="function"&&!window.ptajaxwrapped){
 	let ptoldajax=window.ajax
+	// 後端偶爾會有單一請求完全不回應(重送就正常), 所以讀取請求超過這個時間沒回應就補送一次。
+	// 不取消原本那次: 誰先回來用誰, 總時限仍是 timeout, 網路慢的人不會因此更容易失敗。
+	// 只限 GET 且沒有自訂 timeout 的請求; 會寫入資料的 GET 要帶 "retryed": false 關掉。
+	const RETRYMS=3000
 	window.ajax=function(method,url,callback,body,headers,options){
 		let loadingtarget=ptajaxloadingtarget(options)
 		let loadingid=""
 		let timeout=10000
-		let timedout=false
 		let timer=null
 		if(loadingtarget){
 			loadingid=ptloadingstart(loadingtarget)
@@ -1228,25 +1245,44 @@ if(typeof window.ajax=="function"&&!window.ptajaxwrapped){
 			timeout=Number(options["timeout"])
 		}
 		let doneed=false
-		let requesthandle=null
-		function finish(){
+		let retrytimer=null
+		let requestlist=[]
+		let pendingcount=0
+		function finish(event){
 			if(doneed){
 				return
 			}
 			doneed=true
-			if(timer){
-				clearTimeout(timer)
-			}
+			clearTimeout(timer)
+			clearTimeout(retrytimer)
 			ptloadingend(loadingid)
+			// 中止還沒回來的請求, 避免請求仍在背景送達伺服器造成重複寫入(例如新增場次多筆)。
+			// 底層 ajax 若有回傳可 abort 的 handle(XHR)就取消它; 沒有則略過, 不影響原流程。
+			// 已經回來的那次(event)不可以 abort, 否則它的 status 會被清成 0, 回呼就讀不到。
+			for(let i=0;i<requestlist.length;i=i+1){
+				if(requestlist[i]!=event&&requestlist[i]&&typeof requestlist[i].abort=="function"){
+					requestlist[i].abort()
+				}
+			}
+		}
+		function sendrequest(requesturl){
+			pendingcount=pendingcount+1
+			requestlist.push(ptoldajax(method,requesturl,wrappedcallback,body,headers))
 		}
 		function wrappedcallback(event,data){
-			if(timedout||doneed){
+			if(doneed){
 				return
 			}
-			finish()
+			pendingcount=pendingcount-1
+			// 其中一次斷線(status 0)但另一次還在等, 就繼續等另一次
+			if(event&&event.status==0&&0<pendingcount){
+				return
+			}
+			finish(event)
 			if(!(options&&options["authfailurehandled"]==true)&&pthandleapiauthfailure(data)){
 				return
 			}
+			ptrolerefused(data)
 			if(callback){
 				callback(event,data)
 			}
@@ -1256,13 +1292,7 @@ if(typeof window.ajax=="function"&&!window.ptajaxwrapped){
 				"success": false,
 				"data": "ERROR_request_timeout"
 			}
-			timedout=true
 			finish()
-			// 逾時時同時中止底層請求, 避免請求仍在背景送達伺服器造成重複寫入(例如新增場次多筆)。
-			// 底層 ajax 若有回傳可 abort 的 handle(XHR)就取消它; 沒有則略過, 不影響原流程。
-			if(requesthandle&&typeof requesthandle.abort=="function"){
-				requesthandle.abort()
-			}
 			if(!(options&&options["silent"]==true)){
 				pttoasterror(ptrequesttimeoutmessage())
 			}
@@ -1270,8 +1300,18 @@ if(typeof window.ajax=="function"&&!window.ptajaxwrapped){
 				callback(null,data)
 			}
 		},timeout)
+		if(method=="GET"&&!(options&&(options["retryed"]==false||0<Number(options["timeout"])))){
+			retrytimer=setTimeout(function(){
+				// 網址一定要不同: 相同網址的 GET 還沒回來時, 瀏覽器會讓後面那次排隊等它, 補送就等於沒送
+				let mark="?"
+				if(url.indexOf("?")!=-1){
+					mark="&"
+				}
+				sendrequest(url+mark+"ptretry="+Date.now())
+			},RETRYMS)
+		}
 		try{
-			requesthandle=ptoldajax(method,url,wrappedcallback,body,headers)
+			sendrequest(url)
 		}catch(error){
 			finish()
 			throw error
@@ -1350,7 +1390,10 @@ function loadbackendadminlinks(){
 		}
 	},null,[
 		["Authorization","Bearer "+weblsget(WEBLSNAME+"token")]
-	])
+	],{
+		// 只拿來補導覽列連結與牌面偏好, 失敗不影響畫面, 不跳「連線逾時」
+		"silent": true
+	})
 }
 
 if(!DISPLAYONLYPAGEED){
@@ -1518,6 +1561,7 @@ function ptnormalizereturnpage(page){
 		"contact.html",
 		"contactadmin.html",
 		"control.html",
+		"dealercontrol.html",
 		"display.html",
 		"edittable.html",
 		"gametype.html",
@@ -1550,6 +1594,7 @@ function ptnormalizereturnpage(page){
 		"structureedit.html",
 		"table.html",
 		"tableboard.html",
+		"tablemanage.html",
 		"terms.html",
 		"toollist.html"
 	]
@@ -2843,7 +2888,7 @@ innerhtml("#footer",`
 				<a href="contact.html" class="sitefooterlink hover:text-emerald-400">${TRANSLATE[LANGUAGE]["footer"]["contact"]}</a>
 			</div>
 			<div class="sitefooternote text-xs text-gray-500">
-				${TRANSLATE[LANGUAGE]["footer"]["version"]} v0.3.0
+				${TRANSLATE[LANGUAGE]["footer"]["version"]} v0.4.0
 			</div>
 		</div>
 	</footer>
@@ -3343,6 +3388,54 @@ function ptshowempty(target,message,actionhtml){
 			${action}
 		</div>
 	`
+}
+
+// 移桌用的隨機座位：抓最新桌況，從人數最少的其他開放牌桌裡隨機挑一個空位（人數並列時先隨機挑桌）。
+// 這裡只挑不移，使用者按確認後才由各頁送出 movetableplayer。
+// done(error,picked)：picked 是 { "table","seatno" }；沒有空位時 error 與 picked 都是空的。
+function ptrandomseat(sessionid,tableid,loadingtarget,done){
+	ajax("GET",AJAXURL+"getsessiontableboard/"+sessionid,function(event,data){
+		let error=""
+		let picked=null
+		if(data["success"]){
+			const TABLELIST=data["data"]["tables"]
+			let candidatelist=[]
+			for(let i=0;i<TABLELIST.length;i=i+1){
+				const TABLE=TABLELIST[i]
+				if(String(TABLE["id"])!=String(tableid)&&!TABLE["closed"]&&0<TABLE["empty"]){
+					if(0<candidatelist.length&&TABLE["occupied"]<candidatelist[0]["occupied"]){
+						candidatelist=[]
+					}
+					if(candidatelist.length==0||TABLE["occupied"]==candidatelist[0]["occupied"]){
+						candidatelist.push(TABLE)
+					}
+				}
+			}
+			if(0<candidatelist.length){
+				const TARGET=candidatelist[Math.floor(Math.random()*candidatelist.length)]
+				let seatlist=[]
+				for(let i=1;i<=TARGET["maxseat"];i=i+1){
+					let used=TARGET["lockedseatlist"].indexOf(i)!=-1
+					for(let j=0;j<TARGET["players"].length;j=j+1){
+						if(TARGET["players"][j]["seatno"]==i){
+							used=true
+						}
+					}
+					if(!used){
+						seatlist.push(i)
+					}
+				}
+				picked={ "table": TARGET,"seatno": seatlist[Math.floor(Math.random()*seatlist.length)] }
+			}
+		}else{
+			error=data["data"]
+		}
+		done(error,picked)
+	},null,[
+		["Authorization","Bearer "+weblsget(WEBLSNAME+"token")]
+	],{
+		"loadingtarget": loadingtarget
+	})
 }
 
 function ptconfirm(message,done){
@@ -4222,7 +4315,9 @@ function ptupdatenotifybadge(){
 		}
 	},null,[
 		["Authorization","Bearer "+weblsget(WEBLSNAME+"token")]
-	])
+	],{
+		"silent": true
+	})
 }
 
 function ptsetupnotify(){
@@ -4616,15 +4711,103 @@ function ptloadshiftpanel(containerid,staffuserid,afterload){
 	})
 }
 
-function ptsendshiftaction(action,staffuserid,done){
-	let body={}
-	if(staffuserid){
-		body["staffuserid"]=staffuserid
+// 取得目前位置。只在打卡或設定打卡範圍時呼叫一次，不持續追蹤。
+// 失敗時回傳 ERROR_ 代碼，文案在 translate.js 的 errorlist。
+function ptgetlocation(done,fail){
+	if(!navigator.geolocation){
+		fail("ERROR_location_unavailable")
+		return
 	}
+	navigator.geolocation.getCurrentPosition(function(position){
+		done({
+			"latitude": position.coords.latitude,
+			"longitude": position.coords.longitude,
+			"accuracy": position.coords.accuracy
+		})
+	},function(error){
+		let key="ERROR_location_unavailable"
+		if(error.code==1){
+			key="ERROR_location_denied"
+		}
+		fail(key)
+	},{
+		"enableHighAccuracy": true,
+		"timeout": 15000,
+		"maximumAge": 0
+	})
+}
+
+function ptsendshiftaction(action,staffuserid,done){
+	// 本人的上班卡與下班卡要帶當下位置，由後端判斷在不在打卡範圍內
+	if(!staffuserid&&(action=="startstaffshift"||action=="endstaffshift")){
+		ptgetlocation(function(location){
+			ptpostshiftaction(action,{
+				"latitude": location["latitude"],
+				"longitude": location["longitude"]
+			},done)
+		},function(errorkey){
+			pttoast(errorkey,"error")
+		})
+	}else if(staffuserid){
+		ptpostshiftaction(action,{ "staffuserid": staffuserid },done)
+	}else{
+		ptpostshiftaction(action,{},done)
+	}
+}
+
+// 打卡範圍重疊時讓員工選今天上班的協會，選完帶著 clubid 再送一次上班卡。
+function ptchoosepunchclub(body,done){
+	ajax("POST",AJAXURL+"checkpunchrange",function(event,data){
+		if(data["success"]){
+			let html=""
+			for(let i=0;i<data["data"].length;i=i+1){
+				const ITEM=data["data"][i]
+				if(ITEM["inranged"]){
+					html=html+`<input type="button" class="ptpunchclub min-h-12 w-full rounded-2xl bg-emerald-600 px-5 text-sm font-bold text-white transition hover:bg-emerald-500" data-clubid="${ITEM["clubid"]}" value="${escapehtml(ITEM["name"]).replaceAll("\"","&quot;")}">`
+				}
+			}
+			const DIALOG=doccreate("dialog")
+			DIALOG.className="w-full max-w-md bg-transparent p-4"
+			DIALOG.setAttribute("aria-labelledby","ptpunchclubtitle")
+			DIALOG.innerHTML=`
+				<div class="rounded-2xl border border-zinc-700 bg-zinc-900 p-5 text-white">
+					<div class="mb-4 text-lg font-bold" id="ptpunchclubtitle">${ptstaffshifttext("chooseclubtitle","今天在哪個協會上班？")}</div>
+					<div class="grid gap-3">
+						${html}
+						<input type="button" class="ptpunchclubcancel min-h-12 w-full rounded-2xl bg-zinc-700 px-5 text-sm font-bold text-white transition hover:bg-zinc-600" value="${ptcommontext("cancel","取消")}">
+					</div>
+				</div>
+			`
+			document.body.appendChild(DIALOG)
+			DIALOG.addEventListener("close",function(){
+				DIALOG.remove()
+			})
+			DIALOG.addEventListener("click",function(event){
+				const CLUBID=event.target.getAttribute("data-clubid")
+				if(CLUBID){
+					body["clubid"]=Number(CLUBID)
+					DIALOG.close()
+					ptpostshiftaction("startstaffshift",body,done)
+				}else if(event.target.classList.contains("ptpunchclubcancel")){
+					DIALOG.close()
+				}
+			})
+			DIALOG.showModal()
+		}else{
+			pttoast(pterror(data["data"]),"error")
+		}
+	},JSON.stringify({ "latitude": body["latitude"],"longitude": body["longitude"] }),[
+		["Authorization","Bearer "+weblsget(WEBLSNAME+"token")]
+	],null)
+}
+
+function ptpostshiftaction(action,body,done){
 	ajax("POST",AJAXURL+action,function(event,data){
 		if(data["success"]){
 			pttoast(ptstaffshifttext(action+"ok",ptstaffshifttext("shiftok","已更新")),"success")
 			done()
+		}else if(data["data"]=="ERROR_punch_club_required"&&!body["clubid"]){
+			ptchoosepunchclub(body,done)
 		}else{
 			pttoast(pterror(data["data"]||ptstaffshifttext("shiftfail","操作失敗")),"error")
 		}
@@ -4981,13 +5164,17 @@ function ptopenmobiledatetimepicker(element){
 			cover.id="ptdatetimecover"
 			cover.className="ptdatetimecover"
 			cover.setAttribute("role","presentation")
-			cover.innerHTML='<section class="ptdatetimedialog" role="dialog" aria-modal="true" aria-labelledby="ptdatetimeTitle"><header class="ptdatetimehead"><span id="ptdatetimeTitle"></span><input type="button" class="ptdatetimeclose" aria-label="關閉" value="×"></header><div class="ptdatetimesummary" id="ptdatetimeSummary"></div><div class="ptdatetimewheels" id="ptdatetimeWheels"></div><footer class="ptdatetimeactions"><input type="button" class="ptdatetimeconfirm" id="ptdatetimeConfirm" value="確定"></footer></section>'
+			cover.innerHTML='<section class="ptdatetimedialog" role="dialog" aria-modal="true" aria-labelledby="ptdatetimeTitle"><header class="ptdatetimehead"><span id="ptdatetimeTitle"></span><input type="button" class="ptdatetimeclose" aria-label="關閉" value="×"></header><div class="ptdatetimesummary" id="ptdatetimeSummary"></div><div class="ptdatetimewheels" id="ptdatetimeWheels"></div><footer class="ptdatetimeactions"><div class="ptdatetimeshortcut"><input type="button" class="ptdatetimeshortcutbutton" id="ptdatetimeToday"><input type="button" class="ptdatetimeshortcutbutton" id="ptdatetimeNow"></div><input type="button" class="ptdatetimeconfirm" id="ptdatetimeConfirm" value="確定"></footer></section>'
 			document.body.appendChild(cover)
 		}
 		let englished=LANGUAGE=="en"
 		let title=ptdatetimeinput.type=="time"?(englished?"Select time":"選擇時間"):ptdatetimeinput.type=="month"?(englished?"Select month":"選擇月份"):ptdatetimeinput.type=="datetime-local"?(englished?"Select date and time":"選擇日期與時間"):(englished?"Select date":"選擇日期")
 		domgetid("ptdatetimeTitle").textContent=title
 		domgetid("ptdatetimeConfirm").value=englished?"Confirm":"確定"
+		domgetid("ptdatetimeToday").value=TRANSLATE[LANGUAGE]["common"][ptdatetimeinput.type=="month"?"thismonth":"today"]
+		domgetid("ptdatetimeToday").hidden=ptdatetimeinput.type=="time"
+		domgetid("ptdatetimeNow").value=TRANSLATE[LANGUAGE]["common"]["currenttime"]
+		domgetid("ptdatetimeNow").hidden=ptdatetimeinput.type!="time"&&ptdatetimeinput.type!="datetime-local"
 		domgetid("ptdatetimecover").classList.add("ptdatetimeopen")
 		ptdatetimepreviousoverflow=document.body.style.overflow
 		document.body.style.overflow="hidden"
@@ -5054,6 +5241,19 @@ function ptopenmobiledatetimepicker(element){
 		domgetid("ptdatetimecover").onclick=function(event){
 			if(event.target.id=="ptdatetimecover"||event.target.classList.contains("ptdatetimeclose")){
 				ptclosedatetimepicker()
+			}
+			if(event.target.id=="ptdatetimeToday"){
+				const NOW=new Date()
+				ptdatetimevalue["year"]=NOW.getFullYear()
+				ptdatetimevalue["month"]=NOW.getMonth()+1
+				ptdatetimevalue["day"]=NOW.getDate()
+				ptrenderdatetimewheels()
+			}
+			if(event.target.id=="ptdatetimeNow"){
+				const NOW=new Date()
+				ptdatetimevalue["hour"]=NOW.getHours()
+				ptdatetimevalue["minute"]=NOW.getMinutes()
+				ptrenderdatetimewheels()
 			}
 			if(event.target.id=="ptdatetimeConfirm"){
 				ptconfirmdatetimepicker()

@@ -12,6 +12,8 @@ from function.function import *
 from .initialize import *
 from .authhelper import gettokenuser as commonauthuser
 from .hand import sessionaccess,gettableandsession,intval
+from .punchhelper import coordinateof,punchclubof
+from .rolehelper import rolelevel,rolerefused,sessionrole
 
 # 員工工時（打卡）與上桌排班。
 #
@@ -113,26 +115,6 @@ def activestaffrow(sessionid,ownerid,staffuserid):
 	return None
 
 
-def staffworkoperate(access,userrow,targetstaffuserid):
-	"""回傳 (可不可以操作, 來源標記)。來源標記就是寫進 startsource / endsource 的值。
-
-	這一支**不做任何 SQL** —— 它只是 sessionaccess 結果的純函式解讀，
-	所以不會變成專案裡第六份各自為政的權限實作。
-
-	裁判（floor）刻意落到最後一條：只能操作自己。牌桌管理是裁判的事，
-	但工時牽涉金錢，使用者定案只有主辦與助理能動別人的。
-	"""
-	if access["isadmin"]:
-		return (True,"admin")
-	if access["isown"]:
-		return (True,"owner")
-	if access["accessrole"]=="assistant":
-		return (True,"assistant")
-	if access["isstaff"] and userrow["id"]==targetstaffuserid:
-		return (True,"self")
-	return (False,"")
-
-
 def targetstaffuseridof(request,userrow):
 	"""body 的 staffuserid，沒帶就是操作自己。"""
 	try:
@@ -163,28 +145,54 @@ def shiftoperateaccess(callerrow,targetstaffuserid):
 
 	  self       自己
 	  admin      permission>=4
-	  owner      目標的僱主（userstaff: userid=呼叫者, staffuserid=目標, active）
-	  assistant  同一個僱主底下的助理（那個僱主同時聘了呼叫者當 assistant 與目標）
+	  owner      目標的僱主（長期聘用，或單場指派且那一場還沒結束）
+	  assistant  同一個僱主底下的助理；單場助理只管得到同一場的人
 
-	裁判（floor）不在名單裡 —— 與場次層的 staffworkoperate 一致：
-	牌桌調度是裁判的事，工時牽涉金錢只有主辦與助理能動別人的。
+	裁判（floor）不在名單裡：玩家調度是裁判的事，工時牽涉金錢只有主辦與助理能動別人的。
 	"""
 	if callerrow["id"]==targetstaffuserid:
 		return (True,"self")
 	if 4<=int(callerrow["permission"]):
 		return (True,"admin")
-	ownerrow=query(SETTING["dbname"],"""SELECT 1 FROM "userstaff" WHERE "userid"=%s AND "staffuserid"=%s AND "status"='active' AND "deletetime" IS NULL LIMIT 1""",[callerrow["id"],targetstaffuserid],SETTING["dbsetting"])
-	if ownerrow:
+	employerlist=employerlistof(targetstaffuserid)
+	if callerrow["id"] in employerlist:
 		return (True,"owner")
-	assistantrow=query(SETTING["dbname"],"""
-		SELECT 1 FROM "userstaff" a
-		JOIN "userstaff" b ON b."userid"=a."userid" AND b."staffuserid"=%s AND b."status"='active' AND b."deletetime" IS NULL
-		WHERE a."staffuserid"=%s AND a."role"='assistant' AND a."status"='active' AND a."deletetime" IS NULL
-		LIMIT 1
-	""",[targetstaffuserid,callerrow["id"]],SETTING["dbsetting"])
-	if assistantrow:
+	if assistedlistof(callerrow["id"],targetstaffuserid,employerlist):
 		return (True,"assistant")
 	return (False,"")
+
+
+def employerlistof(staffuserid):
+	"""這個人目前的僱主 id：長期聘用，加上單場指派且那一場還沒結束的。"""
+	employerlist=[]
+	rowlist=query(SETTING["dbname"],"""
+		SELECT "userid" FROM "userstaff" WHERE "staffuserid"=%s AND "status"='active' AND "deletetime" IS NULL
+		UNION
+		SELECT s."userid" FROM "sessionstaff" ss JOIN "session" s ON s."id"=ss."sessionid" AND s."deletetime" IS NULL
+		WHERE ss."staffuserid"=%s AND ss."status"='active' AND ss."deletetime" IS NULL AND """+SQLNOW+"""<=s."endtime"+INTERVAL '6 hours'
+	""",[staffuserid,staffuserid,nowtime()],SETTING["dbsetting"])
+	for row in rowlist or []:
+		employerlist.append(row["userid"])
+	return employerlist
+
+
+def assistedlistof(assistantuserid,targetstaffuserid,employerlist):
+	"""employerlist 裡，呼叫者擔任助理的那些僱主。單場助理只管得到同一場的人。"""
+	assistedlist=[]
+	rowlist=query(SETTING["dbname"],"""
+		SELECT "userid" FROM "userstaff" WHERE "staffuserid"=%s AND "role"='assistant' AND "status"='active' AND "deletetime" IS NULL AND "userid"=ANY(%s)
+		UNION
+		SELECT s."userid" FROM "sessionstaff" a
+		JOIN "session" s ON s."id"=a."sessionid" AND s."deletetime" IS NULL
+		WHERE a."staffuserid"=%s AND a."role"='assistant' AND a."status"='active' AND a."deletetime" IS NULL AND """+SQLNOW+"""<=s."endtime"+INTERVAL '6 hours'
+		  AND (
+			EXISTS(SELECT 1 FROM "sessionstaff" b WHERE b."sessionid"=a."sessionid" AND b."staffuserid"=%s AND b."status"='active' AND b."deletetime" IS NULL)
+			OR EXISTS(SELECT 1 FROM "userstaff" us WHERE us."userid"=s."userid" AND us."staffuserid"=%s AND us."status"='active' AND us."deletetime" IS NULL)
+		  )
+	""",[assistantuserid,employerlist,assistantuserid,nowtime(),targetstaffuserid,targetstaffuserid],SETTING["dbsetting"])
+	for row in rowlist or []:
+		assistedlist.append(row["userid"])
+	return assistedlist
 
 
 def openshiftof(staffuserid):
@@ -211,9 +219,20 @@ def opentablestaffof(staffuserid):
 def defaultownerof(staffuserid):
 	"""沒有場次歸屬時，段的僱主與時薪從哪來。回傳 (ownerid, rate, ratesource)。
 
+	上班卡綁了協會就是那個協會的主辦者。沒有協會的舊班，
 	**只有在這個人剛好只有一個有效僱主時才推定**。有兩個以上僱主時無從得知
 	這段時間是替誰工作的，推錯比留白更糟 —— 留白至少在總覽頁上看得出來是未歸屬。
 	"""
+	clubrow=query(SETTING["dbname"],"""
+		SELECT c."userid",us."hourlyrate" FROM "staffworkshift" sh
+		JOIN "club" c ON c."id"=sh."clubid"
+		LEFT JOIN "userstaff" us ON us."userid"=c."userid" AND us."staffuserid"=sh."staffuserid" AND us."status"='active' AND us."deletetime" IS NULL
+		WHERE sh."staffuserid"=%s AND sh."endtime" IS NULL AND sh."deletetime" IS NULL LIMIT 1
+	""",[staffuserid],SETTING["dbsetting"])
+	if clubrow:
+		if clubrow[0]["hourlyrate"] is None:
+			return (clubrow[0]["userid"],None,"none")
+		return (clubrow[0]["userid"],clubrow[0]["hourlyrate"],"userstaff")
 	rowlist=query(SETTING["dbname"],"""SELECT "userid","hourlyrate" FROM "userstaff" WHERE "staffuserid"=%s AND "status"='active' AND "deletetime" IS NULL""",[staffuserid],SETTING["dbsetting"])
 	if not rowlist or len(rowlist)!=1:
 		return (None,None,"none")
@@ -243,6 +262,75 @@ def closesegmentsql(segmentid,operatorid,source,endtime=None):
 	return ["""UPDATE "staffworklog" SET "endtime"="""+SQLNOW+""","endoperatorid"=%s,"endsource"=%s,"updatetime"="""+SQLNOW+""" WHERE "id"=%s""",[nowtime(),operatorid,source,nowtime(),segmentid]]
 
 
+def releasetablesql(tableid,operatorid,source):
+	"""這張桌所有值班中的人都下桌的 SQL：關上桌段，還在工作的人切成一段未歸屬的。
+
+	停用或刪除牌桌時用。只關上桌段、不切工時的話，那個人之後的時數會一直算在這一場。
+	"""
+	sqllist=[]
+	rowlist=query(SETTING["dbname"],"""SELECT*FROM "tablestaff" WHERE "tableid"=%s AND "endtime" IS NULL AND "deletetime" IS NULL""",[tableid],SETTING["dbsetting"])
+	for row in rowlist or []:
+		for item in releasestaffsql(row,operatorid,source):
+			sqllist.append(item)
+	return sqllist
+
+
+def releasestaffsql(row,operatorid,source):
+	"""一個人下桌的 SQL。row 是未結束的 tablestaff。"""
+	sqllist=[["""UPDATE "tablestaff" SET "endtime"="""+SQLNOW+""","endoperatorid"=%s,"endsource"=%s,"updatetime"="""+SQLNOW+""" WHERE "id"=%s""",[nowtime(),operatorid,source,nowtime(),row["id"]]]]
+	shiftrow=openshiftof(row["staffuserid"])
+	segmentrow=opensegmentof(row["staffuserid"])
+	if shiftrow and segmentrow:
+		sqllist.append(closesegmentsql(segmentrow["id"],operatorid,source))
+		sqllist.append(segmentinsertsql(shiftrow["id"],row["staffuserid"],None,operatorid,source,row["role"]))
+	return sqllist
+
+
+def endstaffsql(staffuserid,operatorid,source):
+	"""解聘時收尾：下桌、關段、關班。沒有未結束的班就是空清單。"""
+	sqllist=[]
+	tablerow=opentablestaffof(staffuserid)
+	if tablerow:
+		sqllist.append(["""UPDATE "tablestaff" SET "endtime"="""+SQLNOW+""","endoperatorid"=%s,"endsource"=%s,"updatetime"="""+SQLNOW+""" WHERE "id"=%s""",[nowtime(),operatorid,source,nowtime(),tablerow["id"]]])
+	segmentrow=opensegmentof(staffuserid)
+	if segmentrow:
+		sqllist.append(closesegmentsql(segmentrow["id"],operatorid,source))
+	shiftrow=openshiftof(staffuserid)
+	if shiftrow:
+		sqllist.append(["""UPDATE "staffworkshift" SET "endtime"="""+SQLNOW+""","endoperatorid"=%s,"endsource"=%s,"updatetime"="""+SQLNOW+""" WHERE "id"=%s""",[nowtime(),operatorid,source,nowtime(),shiftrow["id"]]])
+	return sqllist
+
+
+def bodyof(request):
+	"""JSON body。壞掉或不是物件都當成空的。"""
+	try:
+		data=json.loads(request.body or "{}")
+	except Exception as error:
+		data={}
+	if not isinstance(data,dict):
+		data={}
+	return data
+
+
+def proxyclubof(callerrow,targetstaffuserid,clubid,source):
+	"""代打上班卡算在哪個協會。回傳協會 id 或 None（無法判斷就留白，不猜）。
+
+	代打的人（主辦者 / 助理）與被代打的人要有同一個僱主，而且協會要是那位僱主的。
+	"""
+	employerlist=employerlistof(targetstaffuserid)
+	if source=="owner":
+		employerlist=[callerrow["id"]]
+	if source=="assistant":
+		employerlist=assistedlistof(callerrow["id"],targetstaffuserid,employerlist)
+	row=query(SETTING["dbname"],"""
+		SELECT "id" FROM "club" WHERE "userid"=ANY(%s) AND "deletetime" IS NULL AND (%s::bigint IS NULL OR "id"=%s::bigint)
+		ORDER BY "id" ASC LIMIT 2
+	""",[employerlist,clubid,clubid],SETTING["dbsetting"])
+	if row and len(row)==1:
+		return row[0]["id"]
+	return None
+
+
 def staffroleof(staffuserid):
 	row=query(SETTING["dbname"],"""SELECT "role" FROM "userstaff" WHERE "staffuserid"=%s AND "status"='active' AND "deletetime" IS NULL LIMIT 1""",[staffuserid],SETTING["dbsetting"])
 	if row:
@@ -267,6 +355,8 @@ def shifttargetof(request,callerrow):
 @api_view(["POST"])
 def startstaffshift(request):
 	# 上班卡。開一個班 + 開第一段工作。**不綁場次** —— 場次歸屬等上桌時才帶入。
+	# 自己打卡要帶定位，而且要在僱主某個協會的打卡範圍內；
+	# 主辦者／助理代打不需要定位，但會留下來源（startsource）與原因（ps）。
 	tokenuserrow,autherror=commonauthuser(request)
 	if autherror:
 		return autherror
@@ -281,6 +371,21 @@ def startstaffshift(request):
 	if openshiftof(targetid):
 		return errorresponse("ERROR_staff_already_clockedin")
 
+	data=bodyof(request)
+	clubid=None
+	distance=None
+	latitude=None
+	longitude=None
+	if source=="self":
+		clubitem,puncherror=punchclubof(targetid,data,data.get("clubid"))
+		if puncherror:
+			return errorresponse(puncherror)
+		clubid=clubitem["clubid"]
+		distance=clubitem["distance"]
+		latitude,longitude=coordinateof(data)
+	else:
+		clubid=proxyclubof(tokenuserrow,targetid,intval(data.get("clubid"),0) or None,source)
+
 	# 時間欄一律用 nowtime()（本地牆上時間），與本檔 SQL 端的 SQLNOW 同一個時鐘。
 	# 千萬**不要**改成不傳、讓 DB 的 DEFAULT now() 生效 —— 那是真 UTC，
 	# 會跟同一個動作寫出來的工作段差一個時區（見檔頭第三條）。
@@ -289,6 +394,11 @@ def startstaffshift(request):
 		"starttime": nowtime(),
 		"startoperatorid": tokenuserrow["id"],
 		"startsource": source,
+		"clubid": clubid,
+		"startlatitude": latitude,
+		"startlongitude": longitude,
+		"startdistance": distance,
+		"ps": str(data.get("ps") or "").strip()[:200] or None,
 		"createtime": nowtime(),
 		"updatetime": nowtime()
 	},SETTING["dbsetting"])
@@ -314,6 +424,7 @@ def startstaffshift(request):
 			"shiftid": shiftid,
 			"staffuserid": targetid,
 			"sessionid": sessionrow["id"] if sessionrow else None,
+			"clubid": clubid,
 			"startsource": source
 		}
 	},status.HTTP_200_OK)
@@ -324,8 +435,8 @@ def breakstaffshift(request):
 	# 休息卡。關掉目前那一段工作，**班還開著**。
 	# 「休息中」的定義就是「班開著但沒有未結束的段」—— 不另外開 status 欄，兩份真相會漂移。
 	#
-	# 刻意**不動上桌指派**：休息時桌子還是掛在這個人名下（現場是別人暫代），
-	# 回來就能直接接回去。要真的離桌請按下桌。
+	# 還在桌上不能休息：先由助理換人或下桌（2026-12-23 使用者定案，發牌員不得自行上下桌）。
+	# 讓人掛著桌子去休息，現場就會顯示「有發牌員」但實際上沒人在發。
 	tokenuserrow,autherror=commonauthuser(request)
 	if autherror:
 		return autherror
@@ -340,6 +451,8 @@ def breakstaffshift(request):
 	segmentrow=opensegmentof(targetid)
 	if not segmentrow:
 		return errorresponse("ERROR_staff_already_onbreak")
+	if opentablestaffof(targetid):
+		return errorresponse("ERROR_staff_on_table")
 
 	result=querytransaction(SETTING["dbname"],[closesegmentsql(segmentrow["id"],tokenuserrow["id"],source)],SETTING["dbsetting"])
 	if result is None:
@@ -413,17 +526,29 @@ def endstaffshift(request):
 	if not shiftrow:
 		return errorresponse("ERROR_staff_not_clockedin")
 
-	try:
-		data=json.loads(request.body or "{}")
-	except Exception as error:
-		data={}
+	data=bodyof(request)
+	latitude=None
+	longitude=None
+	distance=None
+	if source=="self":
+		if opentablestaffof(targetid):
+			return errorresponse("ERROR_staff_on_table")
+		clubitem,puncherror=punchclubof(targetid,data,shiftrow.get("clubid") or data.get("clubid"))
+		if puncherror:
+			return errorresponse(puncherror)
+		distance=clubitem["distance"]
+		latitude,longitude=coordinateof(data)
 	endtime=(data.get("endtime") or "").strip()
 	if endtime:
 		if source=="self":
 			return errorresponse("ERROR_no_permission")
 		# 補的時間要落在「開班之後、現在之前」。這裡的「現在」用 SQLNOW（本地）——
 		# 寫 NOW()（真 UTC）的話，補一個剛才的時間會被當成未來而被擋掉。
-		validrow=query(SETTING["dbname"],"""SELECT 1 FROM "staffworkshift" WHERE "id"=%s AND "starttime"<%s::timestamptz AND %s::timestamptz<="""+SQLNOW,[shiftrow["id"],endtime,endtime,nowtime()],SETTING["dbsetting"])
+		# 也不能早於最後一段的開始，否則那一段會變成負的時數。
+		validrow=query(SETTING["dbname"],"""
+			SELECT 1 FROM "staffworkshift" sh WHERE sh."id"=%s AND sh."starttime"<%s::timestamptz AND %s::timestamptz<="""+SQLNOW+"""
+			  AND NOT EXISTS(SELECT 1 FROM "staffworklog" w WHERE w."shiftid"=sh."id" AND w."deletetime" IS NULL AND (%s::timestamptz<=w."starttime" OR %s::timestamptz<w."endtime"))
+		""",[shiftrow["id"],endtime,endtime,nowtime(),endtime,endtime],SETTING["dbsetting"])
 		if not validrow:
 			return errorresponse("ERROR_worklog_time_invalid")
 
@@ -437,6 +562,9 @@ def endstaffshift(request):
 	else:
 		sqllist.append(["""UPDATE "staffworkshift" SET "endtime"="""+SQLNOW+""","endoperatorid"=%s,"endsource"=%s,"updatetime"="""+SQLNOW+""" WHERE "id"=%s""",[nowtime(),tokenuserrow["id"],source,nowtime(),shiftrow["id"]]])
 		sqllist.append(["""UPDATE "tablestaff" SET "endtime"="""+SQLNOW+""","endoperatorid"=%s,"endsource"=%s,"updatetime"="""+SQLNOW+""" WHERE "staffuserid"=%s AND "endtime" IS NULL AND "deletetime" IS NULL""",[nowtime(),tokenuserrow["id"],source,nowtime(),targetid]])
+
+	if distance is not None:
+		sqllist.append(["""UPDATE "staffworkshift" SET "endlatitude"=%s,"endlongitude"=%s,"enddistance"=%s WHERE "id"=%s""",[latitude,longitude,distance,shiftrow["id"]]])
 
 	result=querytransaction(SETTING["dbname"],sqllist,SETTING["dbsetting"])
 	if result is None:
@@ -617,6 +745,11 @@ def getsessionstaffwork(request,sessionid):
 	openedcount=0
 	for row in rowlist:
 		item=decorateworklog(row)
+		# 時薪與金額只有主辦者與本人看得到；助理處理人力，看時數就夠
+		if not (access["isown"] or access["isadmin"] or item["staffuserid"]==tokenuserrow["id"]):
+			item["hourlyrate"]=None
+			item["ratesource"]="none"
+			item["amount"]=0
 		itemlist.append(item)
 		totalminute=totalminute+item["actualminute"]
 		totalamount=totalamount+item["amount"]
@@ -821,6 +954,20 @@ def getstaffworkreport(request):
 	},status.HTTP_200_OK)
 
 
+def worklogeditable(row,userrow):
+	"""修改工時與金額只有主辦者與管理員。
+
+	有場次的段看場次主辦者；沒有場次的段（待命、下桌後）看那一段的僱主 ——
+	以前一律查場次，待命的時數會回「找不到賽事」而永遠改不了。
+	"""
+	ownerid=row.get("ownerid")
+	if row.get("sessionid"):
+		sessionrow=query(SETTING["dbname"],"""SELECT "userid" FROM "session" WHERE "id"=%s""",[row["sessionid"]],SETTING["dbsetting"])
+		if sessionrow:
+			ownerid=sessionrow[0]["userid"]
+	return ownerid==userrow["id"] or 4<=int(userrow["permission"])
+
+
 @api_view(["PUT"])
 def editstaffworklog(request,worklogid):
 	# 修正／補登一段工時。**只有主辦與管理員** —— 助理不行。
@@ -834,10 +981,7 @@ def editstaffworklog(request,worklogid):
 		return errorresponse("ERROR_worklog_not_found")
 	row=row[0]
 
-	sessionrow,access,accesserror=sessionandaccessof(request,row["sessionid"],tokenuserrow)
-	if accesserror:
-		return accesserror
-	if not (access["isown"] or access["isadmin"]):
+	if not worklogeditable(row,tokenuserrow):
 		return errorresponse("ERROR_no_permission")
 
 	requestdata=validate(json.loads(request.body or "{}"),{
@@ -886,11 +1030,11 @@ def editstaffworklog(request,worklogid):
 	# partial unique index 只擋「兩段都未結束」，擋不了兩段已結束的區間重疊，所以這裡要自己查
 	overlaprow=query(SETTING["dbname"],"""
 		SELECT 1 FROM "staffworklog" other
-		WHERE other."sessionid"=%s AND other."staffuserid"=%s AND other."id"<>%s AND other."deletetime" IS NULL
+		WHERE other."staffuserid"=%s AND other."id"<>%s AND other."deletetime" IS NULL
 		  AND other."starttime"<COALESCE(%s::timestamptz,(SELECT COALESCE("endtime","""+SQLNOW+""") FROM "staffworklog" WHERE "id"=%s))
 		  AND COALESCE(%s::timestamptz,(SELECT "starttime" FROM "staffworklog" WHERE "id"=%s))<COALESCE(other."endtime","""+SQLNOW+""")
 		LIMIT 1
-	""",[row["sessionid"],row["staffuserid"],worklogid,newend,nowtime(),worklogid,newstart,worklogid,nowtime()],SETTING["dbsetting"])
+	""",[row["staffuserid"],worklogid,newend,nowtime(),worklogid,newstart,worklogid,nowtime()],SETTING["dbsetting"])
 	if overlaprow:
 		return errorresponse("ERROR_worklog_time_overlap")
 
@@ -923,10 +1067,7 @@ def deletestaffworklog(request,worklogid):
 		return errorresponse("ERROR_worklog_not_found")
 	row=row[0]
 
-	sessionrow,access,accesserror=sessionandaccessof(request,row["sessionid"],tokenuserrow)
-	if accesserror:
-		return accesserror
-	if not (access["isown"] or access["isadmin"]):
+	if not worklogeditable(row,tokenuserrow):
 		return errorresponse("ERROR_no_permission")
 
 	result=query(SETTING["dbname"],"""UPDATE "staffworklog" SET "deletetime"="""+SQLNOW+""","updatetime"="""+SQLNOW+""" WHERE "id"=%s""",[nowtime(),nowtime(),worklogid],SETTING["dbsetting"])
@@ -1015,7 +1156,10 @@ def updatehourlyrate(request,tablename,rowid):
 @api_view(["POST"])
 def assignstafftable(request,tableid):
 	# 上桌。同一個人本來在別桌就是「換桌」（同交易關舊段開新段）。
-	# body {"staffuserid":123,"replaceed":false,"autoclockined":true}
+	# body {"staffuserid":123,"replaceed":false}
+	#
+	# 只有助理以上能排（2026-12-23 使用者定案）：發牌員不得自己上下桌，裁判要向助理申請。
+	# 沒打上班卡或正在休息的人不能排 —— 以前會自動幫他開班，那等於繞過打卡範圍。
 	tokenuserrow,autherror=commonauthuser(request)
 	if autherror:
 		return autherror
@@ -1026,24 +1170,34 @@ def assignstafftable(request,tableid):
 	if not sessionrow:
 		return errorresponse("ERROR_session_not_found")
 
-	access=sessionaccess(sessionrow,tokenuserrow)
+	role=sessionrole(sessionrow,tokenuserrow)
+	if rolelevel(role)<rolelevel("assistant"):
+		return rolerefused("assistant",role,sessionrow["userid"],sessionrow["id"])
+	source=role
 	targetid=targetstaffuseridof(request,tokenuserrow)
-	canoperate,source=staffworkoperate(access,tokenuserrow,targetid)
-	if not canoperate:
-		return errorresponse("ERROR_no_permission")
+	if tablerow.get("closedtime"):
+		return errorresponse("ERROR_table_closed")
 
-	try:
-		data=json.loads(request.body or "{}")
-	except Exception as error:
-		data={}
+	data=bodyof(request)
 	replaceed=data.get("replaceed")==True
-	autoclockined=data.get("autoclockined")!=False
 
 	# role 一律取聘用關係，不從 body 取。role 與 user.type 是綁死的，
 	# 讓前端指定只會產生與 user.type 矛盾的歷史資料。
 	staffrow=activestaffrow(sessionrow["id"],sessionrow["userid"],targetid)
 	if not staffrow:
 		return errorresponse("ERROR_staff_not_found")
+
+	shiftrow=openshiftof(targetid)
+	if not shiftrow:
+		return errorresponse("ERROR_staff_not_clockedin")
+	# 他是在別的主辦者那裡上班，對這一場來說就是還沒上班
+	if shiftrow.get("clubid"):
+		clubrow=query(SETTING["dbname"],"""SELECT "userid" FROM "club" WHERE "id"=%s""",[shiftrow["clubid"]],SETTING["dbsetting"])
+		if clubrow and clubrow[0]["userid"]!=sessionrow["userid"]:
+			return errorresponse("ERROR_staff_not_clockedin")
+	segmentrow=opensegmentof(targetid)
+	if not segmentrow:
+		return errorresponse("ERROR_staff_onbreak")
 
 	sqllist=[]
 	# 一、這個人若在別桌（或就在本桌），先關掉那一段 —— 這就是換桌。
@@ -1060,50 +1214,27 @@ def assignstafftable(request,tableid):
 	# replaceed=true 才真的把舊的關掉；否則照樣寫入並回 warningcode，由前端跳確認。
 	warningcode=""
 	occupiedrow=query(SETTING["dbname"],"""
-		SELECT ts."id",u."name" AS staffname
+		SELECT ts."id",ts."staffuserid",ts."role",u."name" AS staffname
 		FROM "tablestaff" ts JOIN "user" u ON u."id"=ts."staffuserid"
 		WHERE ts."tableid"=%s AND ts."role"=%s AND ts."staffuserid"<>%s AND ts."endtime" IS NULL AND ts."deletetime" IS NULL
-		LIMIT 1
+		ORDER BY ts."id" ASC
 	""",[tablerow["id"],staffrow["role"],targetid],SETTING["dbsetting"])
 	occupiedname=""
 	if occupiedrow:
 		occupiedname=occupiedrow[0]["staffname"]
 		if replaceed:
-			sqllist.append(["""UPDATE "tablestaff" SET "endtime"="""+SQLNOW+""","endoperatorid"=%s,"endsource"=%s,"updatetime"="""+SQLNOW+""" WHERE "id"=%s""",[nowtime(),tokenuserrow["id"],source,nowtime(),occupiedrow[0]["id"]]])
+			for item in occupiedrow:
+				for releasesql in releasestaffsql(item,tokenuserrow["id"],source):
+					sqllist.append(releasesql)
 		else:
 			warningcode="tablestaffoverlap"
 
 	# 三、切段：上桌會改變場次歸屬，所以要把目前那一段收掉、開一段帶新場次的。
 	# 「一段 = 一段連續工作且場次歸屬固定」這個不變式就是靠這裡維持的。
-	shiftrow=openshiftof(targetid)
-	clockined=False
-	if not shiftrow and autoclockined:
-		# 還沒打卡就被排上桌：順便開一個班，否則會出現「有上桌紀錄卻零時數」
-		shiftid=queryinsert(SETTING["dbname"],"staffworkshift",{
-			"staffuserid": targetid,
-			"starttime": nowtime(),
-			"startoperatorid": tokenuserrow["id"],
-			"startsource": source,
-			"createtime": nowtime(),
-			"updatetime": nowtime()
-		},SETTING["dbsetting"])
-		if shiftid is None:
-			return errorresponse("ERROR_database_error")
-		shiftrow={"id": shiftid}
-		clockined=True
+	sqllist.append(closesegmentsql(segmentrow["id"],tokenuserrow["id"],source))
+	sqllist.append(segmentinsertsql(shiftrow["id"],targetid,sessionrow,tokenuserrow["id"],source,staffrow["role"]))
 
-	worklogid=None
-	if shiftrow:
-		# 休息中（班開著但沒有未結束的段）就不要幫他開新段 —— 那等於幫他結束休息。
-		# 只有正在工作中才切段。
-		segmentrow=opensegmentof(targetid)
-		if segmentrow:
-			sqllist.append(closesegmentsql(segmentrow["id"],tokenuserrow["id"],source))
-			sqllist.append(segmentinsertsql(shiftrow["id"],targetid,sessionrow,tokenuserrow["id"],source,staffrow["role"]))
-		elif clockined:
-			sqllist.append(segmentinsertsql(shiftrow["id"],targetid,sessionrow,tokenuserrow["id"],source,staffrow["role"]))
-
-	sqllist.append(["""INSERT INTO "tablestaff"("sessionid","tableid","staffuserid","worklogid","role","starttime","startoperatorid","startsource","createtime","updatetime")VALUES(%s,%s,%s,%s,%s,"""+SQLNOW+""",%s,%s,"""+SQLNOW+""","""+SQLNOW+""")""",[sessionrow["id"],tablerow["id"],targetid,worklogid,staffrow["role"],nowtime(),tokenuserrow["id"],source,nowtime(),nowtime()]])
+	sqllist.append(["""INSERT INTO "tablestaff"("sessionid","tableid","staffuserid","worklogid","role","starttime","startoperatorid","startsource","createtime","updatetime")VALUES(%s,%s,%s,%s,%s,"""+SQLNOW+""",%s,%s,"""+SQLNOW+""","""+SQLNOW+""")""",[sessionrow["id"],tablerow["id"],targetid,None,staffrow["role"],nowtime(),tokenuserrow["id"],source,nowtime(),nowtime()]])
 	result=querytransaction(SETTING["dbname"],sqllist,SETTING["dbsetting"])
 	if result is None:
 		return errorresponse("ERROR_database_error")
@@ -1114,8 +1245,6 @@ def assignstafftable(request,tableid):
 			"tableid": tablerow["id"],
 			"staffuserid": targetid,
 			"role": staffrow["role"],
-			"worklogid": worklogid,
-			"autoclockined": clockined,
 			"movedfromtableid": movedfromtableid,
 			"warningcode": warningcode,
 			"occupiedname": occupiedname,
@@ -1140,20 +1269,13 @@ def releasestafftable(request,tablestaffid):
 	if accesserror:
 		return accesserror
 
-	canoperate,source=staffworkoperate(access,tokenuserrow,row["staffuserid"])
-	if not canoperate:
-		return errorresponse("ERROR_no_permission")
+	source=sessionrole(sessionrow,tokenuserrow)
+	if rolelevel(source)<rolelevel("assistant"):
+		return rolerefused("assistant",source,sessionrow["userid"],sessionrow["id"])
 
 	# 下桌一樣要切段：離開牌桌之後那段時間就不屬於任何場次了，
 	# 但人還在上班（工時照算），所以是「關掉這一段、開一段未歸屬的」而不是結束工作。
-	sqllist=[["""UPDATE "tablestaff" SET "endtime"="""+SQLNOW+""","endoperatorid"=%s,"endsource"=%s,"updatetime"="""+SQLNOW+""" WHERE "id"=%s""",[nowtime(),tokenuserrow["id"],source,nowtime(),row["id"]]]]
-	shiftrow=openshiftof(row["staffuserid"])
-	if shiftrow:
-		segmentrow=opensegmentof(row["staffuserid"])
-		if segmentrow:
-			sqllist.append(closesegmentsql(segmentrow["id"],tokenuserrow["id"],source))
-			sqllist.append(segmentinsertsql(shiftrow["id"],row["staffuserid"],None,tokenuserrow["id"],source,row["role"]))
-	result=querytransaction(SETTING["dbname"],sqllist,SETTING["dbsetting"])
+	result=querytransaction(SETTING["dbname"],releasestaffsql(row,tokenuserrow["id"],source),SETTING["dbsetting"])
 	if result is None:
 		return errorresponse("ERROR_database_error")
 
@@ -1234,10 +1356,15 @@ def getstaffworkstatus(request,sessionid):
 	if rowlist is None:
 		return errorresponse("ERROR_database_error")
 
+	# 發牌員只看得到自己那一列：不能知道其他發牌員排在哪、做了多久（使用者定案的規則 K）。
+	# 時薪與金額只有主辦者與本人看得到，助理與裁判只看人力狀態。
+	role=sessionrole(sessionrow,tokenuserrow)
 	stafflist=[]
 	tablemap={}
 	for row in rowlist:
 		item=dict(row)
+		if rolelevel(role)<rolelevel("floor") and item["staffuserid"]!=tokenuserrow["id"]:
+			continue
 		actualminute=int(item.get("totalminute") or 0)
 		item["totalminute"]=actualminute
 		item["billingminute"]=billingminuteof(actualminute)
@@ -1248,6 +1375,10 @@ def getstaffworkstatus(request,sessionid):
 		# 這一列是不是呼叫者自己。前端靠它決定「只有自己那一列有按鈕」，
 		# 由後端標比讓前端自己比對 token 使用者可靠 —— 前端手上不一定有 user id。
 		item["selfed"]=item.get("staffuserid")==tokenuserrow["id"]
+		if role!="owner" and not item["selfed"]:
+			item["hourlyrate"]=None
+			item["ratesource"]="none"
+			item["amount"]=0
 		stafflist.append(item)
 		if item["ontableed"]:
 			key=str(item["tableid"])
@@ -1284,8 +1415,9 @@ def getstaffworkstatus(request,sessionid):
 		ORDER BY 2 ASC,6 ASC
 	""",[sessionrow["id"],sessionrow["userid"]],SETTING["dbsetting"])
 	pendinglist=[]
-	for row in pendingrowlist or []:
-		pendinglist.append(dict(row))
+	if rolelevel("floor")<=rolelevel(role):
+		for row in pendingrowlist or []:
+			pendinglist.append(dict(row))
 
 	return Response({
 		"success": True,
@@ -1293,6 +1425,7 @@ def getstaffworkstatus(request,sessionid):
 			"stafflist": stafflist,
 			"pendinglist": pendinglist,
 			"tablemap": tablemap,
-			"canmanage": access["isown"] or access["isadmin"] or access["accessrole"]=="assistant"
+			"role": role,
+			"canmanage": rolelevel("assistant")<=rolelevel(role)
 		}
 	},status.HTTP_200_OK)

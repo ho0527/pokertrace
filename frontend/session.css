@@ -155,6 +155,10 @@
         text-align: center;
     }
 
+    body #tabletab-list .sessiontabletoolbar > #linkclubtable:not(.hidden) {
+        grid-column: 1 / -1;
+    }
+
     body #tabletab-list .sessiontabletoolbar:has(> #tableboardentry.hidden):has(> #deletetable.hidden) > #newtable:not(.hidden) {
         grid-column: 1 / -1;
     }

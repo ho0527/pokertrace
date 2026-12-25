@@ -3123,6 +3123,14 @@ function gtodeeprenderactions(){
 			</div>
 		`
 	}
+	// 預先求解的樹每層只有一個加注尺寸；全下另外給一顆，走自訂加注那條路（離開樹、現場求解對手的回應）
+	if(actions.indexOf("raise")>=0&&gtostate.gametype=="HE"&&!gtodeepraiseallined(gtodeep.level,gtodeepactor())){
+		html=html+`
+			<div class="rangeactiontile rangeactiontile-raise" data-gtodeepallin="1" role="button" tabindex="0">
+				<span class="rangeactionname">${gtotext("deepact_allin")} ${gtodeepeffstack()}BB</span>
+			</div>
+		`
+	}
 	if(actions.indexOf("raise")>=0&&gtostate.gametype=="HE"){
 		html=html+`
 			<div class="rangecustomraise">
@@ -3160,6 +3168,13 @@ function gtodeeprenderactions(){
 	let acts=document.querySelectorAll("[data-gtodeepact]")
 	for(let i=0;i<acts.length;i=i+1){
 		acts[i].addEventListener("click",function(){ gtodeepact(this.getAttribute("data-gtodeepact")) })
+	}
+	let allintile=document.querySelector("[data-gtodeepallin]")
+	if(allintile){
+		allintile.addEventListener("click",function(){
+			gtodeep.pendingcustom=gtodeepeffstack()
+			gtodeepact("raise")
+		})
 	}
 	let viewreturn=domgetid("gtodeepviewreturn")
 	if(viewreturn){ viewreturn.addEventListener("click",function(){ gtodeepviewreturn() }) }
@@ -3330,7 +3345,8 @@ function gtoapplychipgroup(){
 function gtoapplyanterowvisible(){
 	let row=domgetid("gtoanterow")
 	if(!row){ return }
-	let applicable=(gtostate.gametype=="HE")&&(gtostate.spot=="PUSHFOLD"||gtostate.spot=="PFTREE")
+	// 深碼「加注 & 抵抗」也有 ante（無 / 大盲 ante 1BB），漏掉的話 gtorenderante() 剛顯示就被這裡藏回去
+	let applicable=(gtostate.gametype=="HE")&&(gtostate.spot=="PUSHFOLD"||gtostate.spot=="PFTREE"||gtostate.spot=="DEEPTREE")
 	if(!applicable){ row.style.display="none" }
 }
 

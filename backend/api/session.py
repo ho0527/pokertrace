@@ -25,6 +25,9 @@ from .sessionplayer import _attachfinance
 from .timer import ensuretimertables,buildtimerstate,broadcasttimerupdate,linkedcounts,normalizeaccentcolor,normalizebrandlogourl,normalizehiddenblock,normalizecolumnorder,userdisplaydefault,multidaysourcetotalentries
 from .authhelper import gettokenuser as commonauthuser
 from .follow import notifyfollowernewsession
+from .staffwork import releasestaffsql
+from .clubhelper import clubpublic
+from .rolehelper import contactof,higherrole,rolelevel,rolerefused,sessionrole
 
 # main START
 def getmyregistrationfinance(sessionrow,userid):
@@ -366,10 +369,41 @@ def _cansessionsetting(sessionid,userrow):
 	if not sessionrow:
 		return (None,False)
 	sessionrow=sessionrow[0]
-	access=getsessionstaffaccess(sessionid,userrow["id"])
-	if sessionrow["userid"]==userrow["id"] or 4<=int(userrow["permission"]) or (access and (access["isown"] or access["isstaff"])):
-		return (sessionrow,True)
-	return (sessionrow,False)
+	# 場次設定要裁判以上；發牌員只能打卡與看牌桌列表
+	return (sessionrow,rolelevel("floor")<=rolelevel(sessionrole(sessionrow,userrow)))
+
+def sessionclean(sessionid):
+	"""乾淨場次：只有設定過、沒有做其他事情。裁判只能刪這種。
+
+	算「做過事」的：有人報名或報到過（取消的也算）、有玩家入座、有手牌、計時器開始過、
+	有員工上過桌或有歸屬到這一場的工時。只改設定、建牌桌、指派員工仍算乾淨。
+	"""
+	usedrow=query(SETTING["dbname"],"""
+		SELECT (
+			EXISTS(SELECT 1 FROM "sessionplayer" WHERE "sessionid"=%s)
+			OR EXISTS(SELECT 1 FROM "seating" se JOIN "table" t ON t."id"=se."tableid" WHERE t."sessionid"=%s)
+			OR EXISTS(SELECT 1 FROM "hand" h JOIN "table" t ON t."id"=h."tableid" WHERE t."sessionid"=%s)
+			OR EXISTS(SELECT 1 FROM "tablestaff" WHERE "sessionid"=%s)
+			OR EXISTS(SELECT 1 FROM "staffworklog" WHERE "sessionid"=%s)
+		) AS used
+	""",[sessionid,sessionid,sessionid,sessionid,sessionid],SETTING["dbsetting"])
+	# 查不到（資料庫錯誤）時當成不乾淨：寧可擋下，也不要誤刪
+	if not usedrow or usedrow[0]["used"]:
+		return False
+	timerrow=query(SETTING["dbname"],"""
+		SELECT t."state",(SELECT l."durationminutes" FROM "sessiontimerlevel" l WHERE l."sessionid"=t."sessionid" AND l."deletetime" IS NULL ORDER BY l."sortorder" ASC LIMIT 1) AS firstminute
+		FROM "sessiontimer" t WHERE t."sessionid"=%s AND t."deletetime" IS NULL
+	""",[sessionid],SETTING["dbsetting"])
+	if timerrow is None:
+		return False
+	if timerrow:
+		state=timerrow[0]["state"] or {}
+		if _bool(state.get("running")) or 0<_int(state.get("currentIndex"),0):
+			return False
+		firstsecond=_int(timerrow[0]["firstminute"],0)*60
+		if state.get("secondsLeft") is not None and _int(state.get("secondsLeft"),0)<firstsecond:
+			return False
+	return True
 
 def _fastsessionlist(request,tokenuserrow):
 	startdate=request.GET.get("startdate") or ""
@@ -789,7 +823,7 @@ def getsession(request,sessionid):
 	clubdata=None
 	clubname="協會被刪除"
 	if clubrow:
-		clubdata=clubrow[0]
+		clubdata=clubpublic(clubrow[0])
 		clubname=clubrow[0]["name"]
 	return Response({
 		"success": True,
@@ -960,6 +994,20 @@ def newsession(request):
 		else:
 			inft=False
 
+		# 員工在僱主的協會開主辦場次：場次歸主辦者，另外記下實際建立的人。
+		# 協會不是自己的、也不受僱於對方時（例如玩過那個協會），維持原本行為：場次歸自己。
+		ownerid=tokenuserrow["id"]
+		clubrow=query(SETTING["dbname"],"""SELECT "userid" FROM "club" WHERE CAST("id" AS TEXT)=%s AND "deletetime" IS NULL""",[str(clubid)],SETTING["dbsetting"])
+		if owned and clubrow and clubrow[0]["userid"]!=tokenuserrow["id"]:
+			staffrow=query(SETTING["dbname"],"""SELECT "role" FROM "userstaff" WHERE "userid"=%s AND "staffuserid"=%s AND "status"='active' AND "deletetime" IS NULL""",[clubrow[0]["userid"],tokenuserrow["id"]],SETTING["dbsetting"])
+			staffrole=""
+			for item in staffrow or []:
+				staffrole=higherrole(staffrole,item["role"])
+			if staffrole!="":
+				if rolelevel(staffrole)<rolelevel("floor"):
+					return rolerefused("floor",staffrole,clubrow[0]["userid"])
+				ownerid=clubrow[0]["userid"]
+
 		# 網路差時 client 端可能在逾時後自動或由使用者重試, 造成同一場次被連續送出多次 insert 成多筆。
 		# insert 前先查同一使用者短時間內(10 秒)是否已建立過完全相同的場次(名稱/協會/類型/起訖時間一致且未刪除),
 		# 有就直接回傳既有的 sessionid, 不再新增, 讓建立動作對重試具備冪等性。
@@ -974,7 +1022,7 @@ def newsession(request):
 			  AND "starttime"=%s::timestamptz AND "endtime"=%s::timestamptz
 			  AND "deletetime" IS NULL AND "createtime">=NOW()-INTERVAL '10 seconds' -- clockmix-ok
 			ORDER BY "id" DESC LIMIT 1""",
-			[tokenuserrow["id"],name,str(clubid),gametype,starttime,endtime],SETTING["dbsetting"])
+			[ownerid,name,str(clubid),gametype,starttime,endtime],SETTING["dbsetting"])
 		if duplicaterow:
 			return Response({
 				"success": True,
@@ -990,11 +1038,12 @@ def newsession(request):
 			serial=_int(serialrow[0].get("serial"),1)
 
 		ensuresessionsettingcolumns()
-		brandsdefault=userdisplaydefault(tokenuserrow["id"])
+		brandsdefault=userdisplaydefault(ownerid)
 
 		newsessionid=queryinsert(SETTING["dbname"],"session",{
 			"token": f"{gametype[:2].upper()}{nowtime().split(' ')[0].split('-')[0]}{str(serial).zfill(6)}",
-			"userid": tokenuserrow["id"],
+			"userid": ownerid,
+			"createuserid": tokenuserrow["id"],
 			"gametype": gametype,
 			"name": name,
 			"clubid": clubid,
@@ -1048,7 +1097,7 @@ def newsession(request):
 		# 上面約 940 行的 10 秒重送去重會提早 return, 所以重送不會二次通知。
 		notifyfollowernewsession({
 			"id": newsessionid,
-			"userid": tokenuserrow["id"],
+			"userid": ownerid,
 			"clubid": clubid,
 			"name": name,
 			# 一律過 _bool: linkuser 是直接從 request 拿的原始值, 可能是字串 "0",
@@ -1074,10 +1123,9 @@ def editsession(request,sessionid):
 	row=query(SETTING["dbname"],f"""SELECT*FROM "session" WHERE "id"=%s AND "deletetime" IS NULL""",[sessionid],SETTING["dbsetting"])
 	if row:
 		row=row[0]
-		isadmin=(4<=int(tokenuserrow["permission"]))
-		access=getsessionstaffaccess(sessionid,tokenuserrow["id"])
-		if not (isadmin or (access and (access["isown"] or access["isstaff"]))):
-			return errorresponse("ERROR_no_permission")
+		role=sessionrole(row,tokenuserrow)
+		if rolelevel(role)<rolelevel("floor"):
+			return rolerefused("floor",role,row["userid"],row["id"])
 
 		requestdata=validate(json.loads(request.body),{
 			"name": "required|string",
@@ -1540,9 +1588,20 @@ def deletesession(request,sessionid):
 	row=query(SETTING["dbname"],f"""SELECT*FROM "session" WHERE "id"=%s AND "deletetime" IS NULL""",[sessionid],SETTING["dbsetting"])
 	if row:
 		row=row[0]
-		isadmin=(4<=int(tokenuserrow["permission"]))
-		if not (isadmin or row["userid"]==tokenuserrow["id"]):
-			return errorresponse("ERROR_no_permission")
+		# 主辦者與助理可以刪任何場次；裁判只能刪乾淨場次（2026-12-23 使用者定案）
+		role=sessionrole(row,tokenuserrow)
+		if rolelevel(role)<rolelevel("floor"):
+			return rolerefused("floor",role,row["userid"],row["id"])
+		if role=="floor" and not sessionclean(sessionid):
+			return Response({
+				"success": False,
+				"data": "ERROR_session_not_clean",
+				"detail": {
+					"needrole": "assistant",
+					"role": role,
+					"contact": contactof("assistant",row["userid"],row["id"])
+				}
+			},status.HTTP_403_FORBIDDEN)
 
 		# 連動軟刪所有「有 sessionid 欄且有 deletetime 欄」的子表，避免留下孤兒；
 		# 用 querytransaction 在單一交易內執行，任一失敗整批 rollback。
@@ -1559,7 +1618,13 @@ def deletesession(request,sessionid):
 		#             只刪 table 不刪 hand 反而會製造新的不一致。
 		#   notification —— 它有 sessionid，但通知是**使用者的紀錄**。場次被刪就把使用者收到的
 		#             「你報名的場次…」通知一起刪掉可能是錯的，需要產品決策。
-		result=querytransaction(SETTING["dbname"],[
+		# 還在這一場桌上的人先下桌：人還在上班，要接一段未歸屬的待命，不接就會變成「休息中」
+		releasesqllist=[]
+		workrow=query(SETTING["dbname"],"""SELECT*FROM "tablestaff" WHERE "sessionid"=%s AND "endtime" IS NULL AND "deletetime" IS NULL""",[sessionid],SETTING["dbsetting"])
+		for item in workrow or []:
+			for releasesql in releasestaffsql(item,tokenuserrow["id"],"autoclose"):
+				releasesqllist.append(releasesql)
+		result=querytransaction(SETTING["dbname"],releasesqllist+[
 			["""UPDATE "session" SET "deletetime"=NOW(),"updatetime"=NOW() WHERE "id"=%s""",[sessionid]],
 			["""UPDATE "seriessession" SET "deletetime"=NOW(),"updatetime"=NOW() WHERE "sessionid"=%s AND "deletetime" IS NULL""",[sessionid]],
 			["""UPDATE "sessionstaff" SET "deletetime"=NOW(),"updatetime"=NOW() WHERE "sessionid"=%s AND "deletetime" IS NULL""",[sessionid]],
@@ -1592,6 +1657,8 @@ def deletesession(request,sessionid):
 			#   刪掉一場不代表使用者不想再追這位主辦者。同理，已發出的
 			#   type='sessionnew' 通知也照現行政策留著（通知是使用者的紀錄）。
 			#
+			# 從協會牌桌加入的桌要關閉：不關的話那張實體桌會一直顯示「使用中」，再也加不進別場。
+			["""UPDATE "table" SET "closedtime"=%s,"updatetime"=NOW() WHERE "sessionid"=%s AND "clubtableid" IS NOT NULL AND "closedtime" IS NULL AND "deletetime" IS NULL""",[nowtime(),sessionid]],
 			# 時間欄一律用 nowtime()（本地牆上時間），不可以寫 NOW()，見 AGENTS.md「時間欄」。
 			["""UPDATE "tablestaff" SET "endtime"=COALESCE("endtime",%s::timestamptz),"endsource"=COALESCE("endsource",'autoclose'),"deletetime"=NOW(),"updatetime"=NOW() WHERE "sessionid"=%s AND "deletetime" IS NULL""",[nowtime(),sessionid]],
 			["""UPDATE "staffworklog" SET "endtime"=%s::timestamptz,"endsource"=COALESCE("endsource",'autoclose'),"updatetime"=NOW() WHERE "sessionid"=%s AND "endtime" IS NULL AND "deletetime" IS NULL""",[nowtime(),sessionid]]
@@ -1601,6 +1668,8 @@ def deletesession(request,sessionid):
 				"success": False,
 				"data": "ERROR_unknow_error_pls_tell_the_admin"
 			},status.HTTP_500_INTERNAL_SERVER_ERROR)
+		# 員工也能刪場次了，所以要查得到是誰刪的
+		writeauditlog(SETTING["dbname"],SETTING["dbsetting"],tokenuserrow["id"],"session","delete",sessionid,{"name": row.get("name"),"ownerid": row["userid"]},{"role": role},request)
 
 		return Response({
 			"success": True,

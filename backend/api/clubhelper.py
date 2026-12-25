@@ -4,6 +4,13 @@ from function.thing import nowtime
 from .initialize import SETTING
 
 
+def clubpublic(clubrow):
+    """Remove the punch-area coordinates; they must never appear in an API response."""
+    clubrow.pop("latitude",None)
+    clubrow.pop("longitude",None)
+    return clubrow
+
+
 def getuserclublist(userid):
     timestamp=nowtime()
     result=querytransaction(SETTING["dbname"],[

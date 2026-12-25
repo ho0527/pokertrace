@@ -3131,11 +3131,11 @@ def persisthand(data,tablerow,sessionrow,userrow,access,edithandid):
 		for idx in range(len(bustedplayers)):
 			bp=bustedplayers[idx]
 			sqllist.append(["""
-				INSERT INTO "sessiontimerplayer"("sessionid","sessionplayerid","userid","status","eliminatedtime","createtime","updatetime")
-				VALUES(%s,%s,%s,%s,NOW()+(%s*INTERVAL '1 millisecond'),NOW(),NOW())
+				INSERT INTO "sessiontimerplayer"("sessionid","sessionplayerid","userid","status","eliminatedtime","outtableid","outseatno","createtime","updatetime")
+				SELECT %s,"id","userid",%s,%s::timestamptz+(%s*INTERVAL '1 millisecond'),"tableid","seatno",%s,%s FROM "sessionplayer" WHERE "id"=%s
 				ON CONFLICT ("sessionid","sessionplayerid")
-				DO UPDATE SET "status"='eliminated',"eliminatedtime"=NOW()+(%s*INTERVAL '1 millisecond'),"deletetime"=NULL,"updatetime"=NOW()
-			""",[sessionrow["id"],bp["sessionplayerid"],bp["userid"],"eliminated",idx,idx]])
+				DO UPDATE SET "status"='eliminated',"eliminatedtime"=EXCLUDED."eliminatedtime","outtableid"=EXCLUDED."outtableid","outseatno"=EXCLUDED."outseatno","deletetime"=NULL,"updatetime"=EXCLUDED."updatetime"
+			""",[sessionrow["id"],"eliminated",nowtime(),idx,nowtime(),nowtime(),bp["sessionplayerid"]]])
 			sqllist.append(["""UPDATE "sessionplayer" SET "tableid"=NULL,"seatno"=NULL,"updatetime"=NOW() WHERE "id"=%s""",[bp["sessionplayerid"]]])
 	# 有下注紀錄卻沒寫進座位的座位（例如送出前先被淘汰），補一筆座位避免結果表看不到
 	submittedseating=data.get("seatinglist") or []

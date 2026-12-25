@@ -319,7 +319,7 @@ function cansessiondisplay(row){
 }
 
 function cansessionedit(row){
-	return row["isown"]==true||row["isstaff"]==true
+	return row["isown"]==true||(row["isstaff"]==true&&row["accessrole"]!="dealer")
 }
 
 function sessionedithref(row){

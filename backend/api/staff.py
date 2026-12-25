@@ -16,6 +16,7 @@ from function.thing import *
 from function.function import *
 from .initialize import *
 from .authhelper import gettokenuser as commonauthuser
+from .staffwork import employerlistof,endstaffsql
 
 # 員工 role 必須跟 user.type 對齊的有效值
 STAFFROLES=[
@@ -95,6 +96,22 @@ PokerTrace system mail
 """
 
 	return (subject,body)
+
+def closestaffwork(staffuserid,ownerid,operatorid):
+	"""解除聘用後收尾：他還在替這位主辦者上班的話，下桌並打下班卡。
+
+	不收的話班會一直開著、時數一直長，而且他已經不是員工，自己與主辦者都打不了下班卡。
+	還有其他聘用關係（同一位主辦者的長期或其他場次）、或正在替別人上班時不動。
+	"""
+	if ownerid not in employerlistof(staffuserid):
+		workrow=query(SETTING["dbname"],"""
+			SELECT COALESCE(c."userid",w."ownerid") AS ownerid FROM "staffworkshift" sh
+			LEFT JOIN "club" c ON c."id"=sh."clubid"
+			LEFT JOIN "staffworklog" w ON w."shiftid"=sh."id" AND w."endtime" IS NULL AND w."deletetime" IS NULL
+			WHERE sh."staffuserid"=%s AND sh."endtime" IS NULL AND sh."deletetime" IS NULL LIMIT 1
+		""",[staffuserid],SETTING["dbsetting"])
+		if workrow and workrow[0]["ownerid"]==ownerid:
+			querytransaction(SETTING["dbname"],endstaffsql(staffuserid,operatorid,"autoclose"),SETTING["dbsetting"])
 
 # main START
 try:
@@ -225,7 +242,10 @@ try:
 		if row["userid"]!=tokenuserrow["id"]:
 			return errorresponse("ERROR_no_permission")
 
-		query(SETTING["dbname"],f"""UPDATE "userstaff" SET "deletetime"=NOW() WHERE "id"=%s""",[staffid],SETTING["dbsetting"])
+		result=query(SETTING["dbname"],f"""UPDATE "userstaff" SET "deletetime"=NOW() WHERE "id"=%s""",[staffid],SETTING["dbsetting"])
+		if result is None:
+			return errorresponse("ERROR_database_error")
+		closestaffwork(row["staffuserid"],row["userid"],tokenuserrow["id"])
 		return Response({
 			"success": True,
 			"data": ""
@@ -419,7 +439,10 @@ try:
 		if sessionrow["userid"]!=tokenuserrow["id"] and 4>int(tokenuserrow["permission"]):
 			return errorresponse("ERROR_no_permission")
 
-		query(SETTING["dbname"],f"""UPDATE "sessionstaff" SET "deletetime"=NOW() WHERE "id"=%s""",[sessionstaffid],SETTING["dbsetting"])
+		result=query(SETTING["dbname"],f"""UPDATE "sessionstaff" SET "deletetime"=NOW() WHERE "id"=%s""",[sessionstaffid],SETTING["dbsetting"])
+		if result is None:
+			return errorresponse("ERROR_database_error")
+		closestaffwork(row["staffuserid"],sessionrow["userid"],tokenuserrow["id"])
 		return Response({
 			"success": True,
 			"data": ""

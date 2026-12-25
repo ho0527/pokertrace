@@ -1274,6 +1274,7 @@ function renderCurrentPlayerTable(maxSeat){
 						<input type="button" class="eliminateseat bg-red-700 hover:bg-red-600 px-2 py-1 rounded text-xs" data-seat="${seatno}" value="${tabletext("bustseat")}" ${disabled}>
 						${movehtml}
 						<input type="button" class="moveseat bg-zinc-700 hover:bg-zinc-600 px-2 py-1 rounded text-xs" data-seat="${seatno}" value="${tabletext("moveseat")}" ${disabled}>
+						<input type="button" class="randommoveseat bg-zinc-700 hover:bg-zinc-600 px-2 py-1 rounded text-xs" data-seat="${seatno}" value="${tabletext("randommove")}" ${disabled}>
 					</div>
 				</td>
 			</tr>
@@ -1472,20 +1473,50 @@ function bindCurrentPlayerActions(){
 			pttoast(tabletext("selecttargettableerror"),"error")
 			return
 		}
+		sendmoveseat(seatno,targettableid,0)
+	})
+	onclick(".randommoveseat",function(element,event){
+		applycurrentinputs()
+		let seatno=int(dataset(element,"seat")||0)
 		let player=tablecurrentplayers[seatno-1]["player"]
-		let body={ "seatno": seatno,"targettableid": targettableid }
-		if(tablelinkuser&&player){
-			body["sessionplayerid"]=player["sessionplayerid"]
+		if(!player){
+			pttoast(tabletext("emptyseat"),"error")
+			return
 		}
-		ajax("POST",AJAXURL+"movetableplayer/"+id,function(event,data){
-			if(data["success"]){
-				pttoast(tabletext("movesuccess"),"success")
-				reloadtablepage()
+		ptrandomseat(tablesessionid,id,"#seat-player-table-body",function(error,picked){
+			if(picked){
+				let label=picked["table"]["name"]||("#"+picked["table"]["no"])
+				ptconfirm(tabletext("randomconfirm").replace("{player}",safehtml(player["name"]||"-")).replace("{table}",safehtml(label)).replace("{seat}",picked["seatno"]),function(okayed){
+					if(okayed){
+						sendmoveseat(seatno,picked["table"]["id"],picked["seatno"])
+					}
+				})
+			}else if(error){
+				pttoast(pterror(error),"error")
 			}else{
-				pttoast(data["data"]||tabletext("movefail"),"error")
+				pttoast(tabletext("moveempty"),"error")
 			}
-		},str(body),tableauthheaders(),{
-			loadingtarget: "#seat-player-table-body"
 		})
+	})
+}
+
+// targetseatno 為 0 時由後端挑目標牌桌的第一個空位
+function sendmoveseat(seatno,targettableid,targetseatno){
+	let player=tablecurrentplayers[seatno-1]["player"]
+	let body={ "seatno": seatno,"targettableid": targettableid,"targetseatno": targetseatno }
+	if(tablelinkuser&&player){
+		body["sessionplayerid"]=player["sessionplayerid"]
+	}
+	ajax("POST",AJAXURL+"movetableplayer/"+id,function(event,data){
+		if(data["success"]){
+			pttoast(tabletext("movesuccess"),"success")
+			reloadtablepage()
+		}else if(data["data"]=="ERROR_request_data_type_error"){
+			pttoast(tabletext("seatchanged"),"error")
+		}else{
+			pttoast(pterror(data["data"]||tabletext("movefail")),"error")
+		}
+	},str(body),tableauthheaders(),{
+		"loadingtarget": "#seat-player-table-body"
 	})
 }

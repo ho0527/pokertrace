@@ -773,41 +773,175 @@ body.cursor-idle * {
    Responsive
    ========================================================================== */
 
-/* 窄螢幕不做另一套版面，改成**整塊等比縮小**（2026-08-09 使用者要求）。
+/* 窄螢幕版面（2026-12-20，變體 A，使用者選定）。
+   視窗寬 ≤900px 或直放時：單欄堆疊，時鐘在上，狀態卡兩欄，名次在下，頁面可捲動。
+   不再用 transform 整塊縮放：縮放後字級不跟著縮，會超出面板（見 mockup 決策紀錄）。
+   桌機（>900px 且橫放）維持三欄，不受這段影響。 */
+@media (max-width: 900px), (max-height: 620px), (orientation: portrait) {
+	body {
+		overflow: auto;
+	}
 
-   原本 ≤900px / ≤520px 有兩段手機專用樣式，把三欄拆成 grid、字級全部改寫。
-   問題是這一頁是**看板**：三欄固定 375px 寬，手機放不下就爆版，而重排之後
-   跟現場大螢幕看到的東西長得不一樣，對不上。
+	#root {
+		height: auto;
+		min-height: 100vh;
+		min-height: 100dvh;
+		overflow: visible;
+	}
 
-   改法：版面永遠以設計尺寸（display.js 的 DISPLAYDESIGNWIDTH/HEIGHT）算，
-   螢幕不夠寬時整塊 transform: scale() 縮到剛好塞得下，寬度 100%。
-   scale 由 display.js 依視窗大小算好寫進 --displayscale。
+	.display-shell {
+		flex: 0 0 auto;
+		padding: 10px;
+	}
 
-   **那兩段 media query 必須移除、不能只是覆蓋** —— media query 看的是 viewport，
-   縮放後 #root 仍是設計寬度，但 viewport 還是窄的，兩套規則會同時生效互相打架。 */
+	.display-main {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+		gap: 8px;
+	}
 
-body.displayscaled {
-	overflow: hidden;
-	height: 100vh;
-	height: 100dvh;
+	/* 外層欄位溶解，卡片直接成為格線項目，排列才能跨欄 */
+	.payout-column,
+	.info-column {
+		display: contents;
+	}
+
+	.center-panel {
+		grid-column: 1 / -1;
+		height: min(56vh, 460px);
+		padding: 44px 14px 14px;
+		container-type: size;
+	}
+
+	.payout-card {
+		grid-column: 1 / -1;
+		order: 1;
+		max-height: 280px;
+		overflow: auto;
+	}
+
+	#payoutList {
+		overflow: visible;
+	}
+
+	.info-column > .card {
+		min-width: 0;
+	}
+
+	#nextBlindsCard {
+		grid-column: 1 / -1;
+	}
+
+	.timer-main {
+		font-size: min(30cqw, 42cqh);
+		letter-spacing: -0.04em;
+	}
+
+	.blind-big {
+		font-size: min(8.5cqw, 15cqh);
+	}
+
+	.ante-big {
+		font-size: min(6cqw, 11cqh);
+	}
+
+	.break-timer,
+	#breakTimerDisplay {
+		font-size: min(30cqw, 42cqh);
+		letter-spacing: -0.04em;
+	}
+
+	.large-stat {
+		font-size: 30px;
+	}
+
+	/* 平均籌碼後面帶 BB 數，字最長，窄手機要再小一點才放得進半寬的卡片 */
+	#avgStack {
+		font-size: min(30px, 6.4vw);
+	}
+
+	.prow {
+		font-size: 22px;
+	}
+
+	.prize-pool-value {
+		font-size: 32px;
+	}
+
+	.marquee-wrap {
+		height: 64px;
+	}
+
+	.marquee-text {
+		font-size: 26px;
+	}
 }
 
-/* transform 不影響版面盒子，所以置中不能靠 flex／margin:auto —— 那會把
-   **未縮放前**的 1280 寬盒子拿去置中，比視窗還寬，結果一樣貼左上。
-   改由 display.js 算好縮放後的實際尺寸與視窗的差，寫進 --displayoffsetx/y。 */
-body.displayscaled #root {
-	width: var(--displaywidth);
-	height: var(--displayheight);
-	transform: scale(var(--displayscale));
-	transform-origin: top left;
-	margin-left: var(--displayoffsetx);
-	margin-top: var(--displayoffsety);
+/* 三欄版面的字級跟著中央面板的寬高走，不跟視窗走。
+   用 vw 的話，寬 1024～1500 的螢幕中央欄很窄、字卻一樣大，時鐘會蓋到右欄。
+   px 是原本的上限，1920 以上的大螢幕看起來不變。 */
+@media (min-width: 901px) and (min-height: 621px) and (orientation: landscape) {
+	.payout-column,
+	.info-column {
+		flex-basis: min(375px, 27%);
+	}
+
+	.center-panel {
+		container-type: size;
+	}
+
+	.timer-main {
+		font-size: min(250px, 30cqw, 42cqh);
+		letter-spacing: -0.024em;
+	}
+
+	.blind-big {
+		font-size: min(96px, 8.8cqw, 15cqh);
+	}
+
+	.ante-big {
+		font-size: min(64px, 5.9cqw, 11cqh);
+	}
+
+	.break-timer,
+	#breakTimerDisplay {
+		font-size: min(190px, 28cqw, 40cqh);
+	}
 }
 
-/* 返回鈕只在縮放（＝窄螢幕）時出現。
+@media (min-width: 901px) and (max-width: 1279px) and (min-height: 621px) and (orientation: landscape), (min-width: 901px) and (min-height: 621px) and (max-height: 880px) and (orientation: landscape) {
+	/* 寬度或高度不夠時縮小右欄，否則最下面的 Next Blinds 會被切掉 */
+	.info-column {
+		gap: 6px;
+	}
+
+	.info-column > .card {
+		padding-top: 8px;
+		padding-bottom: 8px;
+	}
+
+	.large-stat {
+		font-size: 26px;
+	}
+
+	.prow {
+		font-size: 22px;
+	}
+
+	.prize-pool-value {
+		font-size: 32px;
+	}
+
+	/* display.js 在這兩列寫了 inline 字級，欄位變窄時只能用 !important 縮小 */
+	#nextBlindsInfo span:last-child {
+		font-size: 24px !important;
+	}
+}
+
+/* 返回鈕只在窄螢幕（見下方媒體查詢）時出現。
    大螢幕的顯示頁是投影用的，多一顆按鈕只會擋到畫面；手機是拿來看的，
    沒有返回就只能按瀏覽器上一頁，而這一頁常常是用新分頁開的、根本沒有上一頁。
-   固定在視窗左上角，不跟著縮放走（跟著縮的話在手機上會小到按不到）。 */
+   位置在畫面左上角。 */
 #displayback {
 	position: fixed;
 	top: 10px;
@@ -828,13 +962,23 @@ body.displayscaled #root {
 	backdrop-filter: blur(4px);
 }
 
-body.displayscaled #displayback {
-	display: inline-flex;
-}
-
 #displayback:hover {
 	border-color: #10b981;
 	color: #6ee7b7;
+}
+
+/* 這段必須放在上面的 #displayback 之後：同一個選擇器後寫的會贏，
+   放在前面會被 display: none 蓋掉，返回鈕就不會出現。
+   頁面可捲動，按鈕跟著頁首捲走；上方留白避免壓到賽事名稱。 */
+@media (max-width: 900px), (max-height: 620px), (orientation: portrait) {
+	#displayback {
+		display: inline-flex;
+		position: absolute;
+	}
+
+	.display-shell {
+		padding-top: 56px;
+	}
 }
 
 /* ==========================================================================
@@ -905,7 +1049,7 @@ body.displayscaled #displayback {
    data-columnorder 由 display.js 依後端的 session.columnorder 設定，值是
    payout / center / info 三個代號的排列；沒有設定時屬性不存在，走 DOM 原順序。
 
-   只在 >900px 生效是刻意的：≤900px 時 .payout-column / .info-column 是
+   只在三欄版面生效是刻意的：單欄版面（窄、矮或直向）時 .payout-column / .info-column 是
    display: contents，外框會溶解、卡片直接變成 grid 子項，那個版面根本沒有
    「三欄」這個東西可以重排，套 order 只會讓卡片亂跳。
 
@@ -917,7 +1061,7 @@ body.displayscaled #displayback {
    中央面板 flex:1 會自動吃掉騰出的寬度（FR-6）。
    ========================================================================== */
 
-@media (min-width: 901px) {
+@media (min-width: 901px) and (min-height: 621px) and (orientation: landscape) {
 	.display-main[data-columnorder^="payout"] .payout-column {
 		order: 1;
 	}

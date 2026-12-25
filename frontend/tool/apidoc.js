@@ -955,7 +955,7 @@ const APICATEGORIES=[
 			},
 			{
 				id: "newsession",method: "POST",path: "/newsession",title: { z: "新增場次",e: "Create session" },
-				desc: { z: "建立新場次（錦標賽或現金桌），含完整買入／重買／再入／加買等設定。",e: "Create a new session (tournament or cash game) with full buy-in / rebuy / reentry / addon settings." },
+				desc: { z: "建立新場次（錦標賽或現金桌）。裁判或助理在僱主的協會開主辦場次時，場次歸主辦者並記錄建立人；含完整買入／重買／再入／加買等設定。",e: "Create a new session (tournament or cash game). When a floor or assistant creates a hosted session in an employer's club, it belongs to the organizer and the creator is recorded. Comes with full buy-in / rebuy / reentry / addon settings." },
 				auth: AUTHTOKEN,
 				params: [
 					P("gametype","string",true,"遊戲類型：cash / tournament / limited。","Game type: cash / tournament / limited.",{ ex: "tournament" }),
@@ -1067,7 +1067,7 @@ const APICATEGORIES=[
 			},
 			{
 				id: "deletesession",method: "DELETE",path: "/deletesession/{sessionid}",title: { z: "刪除場次",e: "Delete session" },
-				desc: { z: "軟刪除場次，並在同一交易內連動軟刪其 seriessession（系列賽關聯）、sessionstaff（場次工作人員）與 sessionplayer（報名）。僅擁有者或管理員可刪除。",e: "Soft-delete a session, and within the same transaction soft-delete its seriessession (series links), sessionstaff (session staff) and sessionplayer (registrations). Only the owner or an admin may delete." },
+				desc: { z: "軟刪除場次，並在同一交易內連動軟刪其 seriessession（系列賽關聯）、sessionstaff（場次工作人員）與 sessionplayer（報名）。主辦者與助理可以刪除任何場次；裁判只能刪除沒有報名、入座、手牌、計時或工時紀錄的場次。",e: "Soft-delete a session, and within the same transaction soft-delete its seriessession (series links), sessionstaff (session staff) and sessionplayer (registrations). The organizer and assistants may delete any session; floors may delete only sessions with no registrations, seats, hands, timer activity or work records." },
 				auth: AUTHOWNER,params: [pathparam("sessionid","場次 id。","Session id.",101)],
 				response: dataok(),errors: [ETOKEN,ERR("404","ERROR_session_not_found","找不到場次。","Session not found."),EPERM]
 			},
@@ -1350,10 +1350,10 @@ const APICATEGORIES=[
 			},
 			{
 				id: "closetable",method: "POST",path: "/closetable/{tableid}",title: { z: "關閉／重新開放牌桌",e: "Close or reopen a table" },
-				desc: { z: "切換牌桌的開放狀態。關閉只是不再讓新玩家進桌，**不影響已在桌的玩家、也不刪任何資料**；重新開放就是把關閉時間清掉。同一個端點負責兩個方向，由 closed 決定。",e: "Toggle whether a table accepts new players. Closing only stops new players from being seated — **players already at the table and all data are untouched**; reopening simply clears the closed timestamp. One endpoint handles both directions, selected by closed." },
+				desc: { z: "切換牌桌的開放狀態。裁判以上。關閉不刪任何資料；桌上還有玩家時帶 moveplayered，會先隨機移到同場次其他桌，空位不夠就不關閉。重新開放就是把關閉時間清掉。同一個端點負責兩個方向，由 closed 決定。",e: "Toggle whether a table accepts new players. Floor or higher. Closing never deletes data; with moveplayered, seated players first move to random seats at other tables, and nothing closes if seats run out. Reopening simply clears the closed timestamp. One endpoint handles both directions, selected by closed." },
 				auth: AUTHOWNER,
-				params: [pathparam("tableid","牌桌 id。","Table id.",55),P("closed","bool",true,"true 關閉、false 重新開放。","true closes the table, false reopens it.",{ ex: true })],
-				response: [R("data.closed","bool","切換後的狀態，與送出的 closed 相同。","The resulting state, same as the closed value sent.",null)],
+				params: [pathparam("tableid","牌桌 id。","Table id.",55),P("closed","bool",true,"true 關閉、false 重新開放。","true closes the table, false reopens it.",{ ex: true }),P("moveplayered","bool",false,"關閉前先把玩家移到其他桌。","Move players to other tables before closing.",{ ex: true })],
+				response: [R("data.closed","bool","切換後的狀態，與送出的 closed 相同。","The resulting state, same as the closed value sent.",null),R("data.movecount","int","移走的玩家數。","Number of players moved.",null)],
 				errors: [ETOKEN,ERR("404","ERROR_table_not_found","找不到牌桌。","Table not found."),ERR("404","ERROR_session_not_found","找不到場次。","Session not found."),EPERM]
 			},
 			{
@@ -1663,23 +1663,23 @@ const APICATEGORIES=[
 			},
 			{
 				id: "startstaffshift",method: "POST",path: "/startstaffshift",title: { z: "上班卡",e: "Start shift" },
-				desc: { z: "開始一個班。**班是個人層級的，不綁場次** —— 場次歸屬等上桌時才帶入。開班的同時會開第一段工作；如果這個人當下已經被指派在某張桌上（先排班後打卡），第一段就直接帶那一場。省略 staffuserid 代表替自己打卡；主辦與同僱主的助理可以代打，來源會標成 owner / assistant。",e: "Start a shift. A shift belongs to a person, not a session — session attribution is applied when they are assigned to a table. Starting a shift also opens the first work segment; if the person is already assigned to a table, that segment carries the session. Omit staffuserid to clock yourself in; the employer and same-employer assistants may clock others in, and the source is recorded as owner / assistant." },
+				desc: { z: "開始一個班。**班是個人層級的，不綁場次** —— 場次歸屬等上桌時才帶入。開班的同時會開第一段工作；如果這個人當下已經被指派在某張桌上（先排班後打卡），第一段就直接帶那一場。省略 staffuserid 代表替自己打卡，必須帶目前位置，由後端判斷是否在協會的打卡範圍內；主辦與同僱主的助理可以代打，不需要位置，來源會標成 owner / assistant。",e: "Start a shift. A shift belongs to a person, not a session — session attribution is applied when they are assigned to a table. Starting a shift also opens the first work segment; if the person is already assigned to a table, that segment carries the session. Omit staffuserid to clock yourself in, which requires your location inside a club punch area; the employer and same-employer assistants may clock others in, and the source is recorded as owner / assistant." },
 				auth: AUTHTOKEN,
-				params: [P("staffuserid","int",false,"目標員工 user id。省略代表自己。","Target staff user id. Omit for yourself.",{ ex: 42 })],
+				params: [P("staffuserid","int",false,"目標員工 user id。省略代表自己。","Target staff user id. Omit for yourself.",{ ex: 42 }),P("latitude","float",false,"本人打卡必填：目前緯度。","Required when clocking yourself: latitude.",{ ex: 25.05 }),P("longitude","float",false,"本人打卡必填：目前經度。","Required when clocking yourself: longitude.",{ ex: 121.52 }),P("clubid","int",false,"範圍重疊時指定協會。","Club to use when areas overlap.",{ ex: 3 }),P("ps","string",false,"代打原因。","Reason when clocking someone else in.",{ ex: "手機無法定位" })],
 				response: [R("data","object","開班結果。","Shift result.",[
 					SUB("shiftid","int","班 id。","Shift id."),
 					SUB("staffuserid","int","員工 user id。","Staff user id."),
 					SUB("sessionid","int","第一段的場次歸屬，可能是 null（還沒上桌）。","Session of the first segment; may be null."),
 					SUB("startsource","string","誰按的：self / owner / assistant / admin。","Who pressed it: self / owner / assistant / admin.")
 				])],
-				errors: [ETOKEN,ERR("409","ERROR_staff_already_clockedin","已經有一個班沒下班。","There is already an open shift."),EPERM]
+				errors: [ETOKEN,ERR("409","ERROR_staff_already_clockedin","已經有一個班沒下班。","There is already an open shift."),ERR("400","ERROR_location_required","本人打卡沒有帶位置。","No location sent."),ERR("403","ERROR_punch_out_of_range","不在打卡範圍內。","Outside the punch area."),ERR("409","ERROR_punch_range_unset","協會還沒設定範圍。","No punch area set."),ERR("409","ERROR_punch_club_required","範圍重疊，要指定 clubid。","Areas overlap; send clubid."),EPERM]
 			},
 			{
 				id: "breakstaffshift",method: "POST",path: "/breakstaffshift",title: { z: "休息卡",e: "Start break" },
-				desc: { z: "開始休息。關掉目前那一段工作，**班還開著** —— 「休息中」的定義就是「班開著但沒有未結束的段」，不另外開 status 欄。休息時間不算工時。刻意**不動上桌指派**：桌子還掛在這個人名下（現場由別人暫代），回來就能直接接回去；要真的離桌請按下桌。",e: "Go on break. Closes the current work segment while the shift stays open — being on break is defined as having an open shift with no open segment, rather than a separate status column. Break time is not counted as work. The table assignment is deliberately left alone so the person can pick it straight back up; use the release action to actually leave the table." },
+				desc: { z: "開始休息。關掉目前那一段工作，**班還開著** —— 「休息中」的定義就是「班開著但沒有未結束的段」，不另外開 status 欄。休息時間不算工時。**還在牌桌上時不能休息**，要先由助理換下。",e: "Go on break. Closes the current work segment while the shift stays open — being on break is defined as having an open shift with no open segment, rather than a separate status column. Break time is not counted as work. A person still at a table cannot go on break until an assistant swaps them out." },
 				auth: AUTHTOKEN,params: [P("staffuserid","int",false,"目標員工 user id。","Target staff user id.",{ ex: 42 })],
 				response: [R("data","object","休息結果。","Break result.",[SUB("staffuserid","int","員工 user id。","Staff user id."),SUB("worklogid","int","被關掉的工作段 id。","Closed segment id."),SUB("endsource","string","誰按的。","Who pressed it.")])],
-				errors: [ETOKEN,ERR("400","ERROR_staff_not_clockedin","還沒上班。","Not clocked in."),ERR("400","ERROR_staff_already_onbreak","已經在休息中。","Already on break."),EPERM]
+				errors: [ETOKEN,ERR("400","ERROR_staff_not_clockedin","還沒上班。","Not clocked in."),ERR("400","ERROR_staff_already_onbreak","已經在休息中。","Already on break."),ERR("409","ERROR_staff_on_table","還在牌桌上，要先由助理換下。","Still at a table; an assistant must swap them out first."),EPERM]
 			},
 			{
 				id: "resumestaffshift",method: "POST",path: "/resumestaffshift",title: { z: "結束休息",e: "Resume from break" },
@@ -1690,11 +1690,11 @@ const APICATEGORIES=[
 			},
 			{
 				id: "endstaffshift",method: "POST",path: "/endstaffshift",title: { z: "下班卡",e: "End shift" },
-				desc: { z: "結束一個班。關段 + 關班 + 離桌，三件事包在同一個交易裡 —— 班結束了人卻還掛在桌上，就會在總覽頁出現查不出原因的鬼資料。帶 endtime 就是**補下班卡**（忘了打時用），**指定時間需要不是本人的權限**：本人只能用當下時間，不能挑。系統允許跨日、也不自動收班，所以這條補救路徑是必要的。",e: "End a shift. Closing the segment, the shift and any table assignment happen in one transaction — a shift that ended while the person is still shown at a table produces ghost rows nobody can explain. Passing endtime backfills a forgotten clock-out; specifying a time requires operating on someone else, since a person may only clock themselves out at the current time. Shifts may span days and are never auto-closed, so this path matters." },
+				desc: { z: "結束一個班。本人打下班卡必須在上班協會的打卡範圍內，而且已經被換下牌桌；離開後由助理補打。關段 + 關班 + 離桌包在同一個交易裡。帶 endtime 就是**補下班卡**（忘了打時用），**指定時間需要不是本人的權限**：本人只能用當下時間，不能挑。系統允許跨日、也不自動收班，所以這條補救路徑是必要的。",e: "End a shift. Clocking yourself out requires being inside the club punch area and off the table; after leaving, an assistant does it. The segment, shift and table assignment close in one transaction. Passing endtime backfills a forgotten clock-out; specifying a time requires operating on someone else, since a person may only clock themselves out at the current time. Shifts may span days and are never auto-closed, so this path matters." },
 				auth: AUTHTOKEN,
-				params: [P("staffuserid","int",false,"目標員工 user id。","Target staff user id.",{ ex: 42 }),P("endtime","string",false,"YYYY-MM-DD HH:MM:SS，補登用；必須晚於上班時間且不能是未來。","YYYY-MM-DD HH:MM:SS for backfilling; must be after the shift start and not in the future.",{ ex: "2026-08-06 23:00:00" })],
+				params: [P("staffuserid","int",false,"目標員工 user id。","Target staff user id.",{ ex: 42 }),P("latitude","float",false,"本人打卡必填：目前緯度。","Required when clocking yourself: latitude.",{ ex: 25.05 }),P("longitude","float",false,"本人打卡必填：目前經度。","Required when clocking yourself: longitude.",{ ex: 121.52 }),P("clubid","int",false,"範圍重疊時指定協會。","Club to use when areas overlap.",{ ex: 3 }),P("endtime","string",false,"YYYY-MM-DD HH:MM:SS，補登用；必須晚於上班時間且不能是未來。","YYYY-MM-DD HH:MM:SS for backfilling; must be after the shift start and not in the future.",{ ex: "2026-08-06 23:00:00" })],
 				response: [R("data","object","下班結果。","End result.",[SUB("shiftid","int","班 id。","Shift id."),SUB("staffuserid","int","員工 user id。","Staff user id."),SUB("endsource","string","誰按的。","Who pressed it."),SUB("backfilled","boolean","是不是補登的。","Whether this was a backfill.")])],
-				errors: [ETOKEN,ERR("400","ERROR_staff_not_clockedin","還沒上班。","Not clocked in."),ERR("400","ERROR_worklog_time_invalid","補登時間早於上班時間或落在未來。","Backfill time is before the shift start or in the future."),EPERM]
+				errors: [ETOKEN,ERR("400","ERROR_staff_not_clockedin","還沒上班。","Not clocked in."),ERR("400","ERROR_worklog_time_invalid","補登時間早於上班時間或落在未來。","Backfill time is before the shift start or in the future."),ERR("400","ERROR_location_required","本人打卡沒有帶位置。","No location sent."),ERR("403","ERROR_punch_out_of_range","不在打卡範圍內。","Outside the punch area."),ERR("409","ERROR_punch_range_unset","協會還沒設定範圍。","No punch area set."),ERR("409","ERROR_punch_club_required","範圍重疊，要指定 clubid。","Areas overlap; send clubid."),ERR("409","ERROR_staff_on_table","還在牌桌上，要先由助理換下。","Still at a table; an assistant must swap them out first."),EPERM]
 			},
 			{
 				id: "getstaffshiftstatus",method: "GET",path: "/getstaffshiftstatus",title: { z: "目前打卡狀態",e: "Current shift status" },
@@ -1712,7 +1712,7 @@ const APICATEGORIES=[
 			},
 			{
 				id: "getstaffworkstatus",method: "GET",path: "/getstaffworkstatus/{sessionid}",title: { z: "場次員工現場狀態",e: "Session staff live status" },
-				desc: { z: "回傳該場次每位有效員工的打卡狀態、目前在哪一張桌、以及累計時數與金額。員工來源是 sessionstaff 與 userstaff 的聯集，同一人以 sessionstaff 優先。計費以 30 分鐘為單位無條件進位。",e: "Returns each active staff member's clock status, current table, accumulated minutes and amount for the session. Staff are the union of sessionstaff and userstaff, with sessionstaff taking precedence. Billing rounds up to 30-minute units." },
+				desc: { z: "回傳該場次每位有效員工的打卡狀態、目前在哪一張桌、以及累計時數與金額。員工來源是 sessionstaff 與 userstaff 的聯集，同一人以 sessionstaff 優先。計費以 30 分鐘為單位無條件進位。發牌員只會看到自己；時薪與金額只回給主辦者和本人。",e: "Dealers see only themselves; rate and amount are returned only to the organizer and the person concerned. Returns each active staff member's clock status, current table, accumulated minutes and amount for the session. Staff are the union of sessionstaff and userstaff, with sessionstaff taking precedence. Billing rounds up to 30-minute units." },
 				auth: AUTHOWNERSTAFF,params: [pathparam("sessionid","場次 id。","Session id.",101)],
 				response: [R("data","object","現場狀態。","Live status.",[
 					SUB("stafflist","object[]","每位員工一列，含 staffname / role / workinged / ontableed / totalminute / billingminute / amount / selfstarted。","One row per staff member: staffname / role / workinged / ontableed / totalminute / billingminute / amount / selfstarted."),
@@ -1723,24 +1723,23 @@ const APICATEGORIES=[
 			},
 			{
 				id: "assignstafftable",method: "POST",path: "/assignstafftable/{tableid}",title: { z: "員工上桌",e: "Assign staff to table" },
-				desc: { z: "把員工指派到某一張牌桌值班。原本在別桌的會在同一個交易裡先下桌再上新桌（換桌）。一個人同時只能在一張桌，由資料庫唯一索引擋死；但**一桌同角色可以並存**（交接時新舊發牌員短暫重疊），偵測到重疊時不擋，改在回應帶 warningcode 由前端確認。角色一律取自聘用關係，不從 body 取。",e: "Assign a staff member to a table. If they are already at another table, the old assignment is closed and the new one opened in the same transaction. A person can only be at one table at a time, enforced by a unique index; however two people may share the same role on one table (handover), in which case the request still succeeds and returns a warningcode for the client to confirm. The role always comes from the employment record, never from the body." },
+				desc: { z: "把員工指派到某一張牌桌值班，**只有助理以上可以操作**，對方必須已上班且不在休息中。原本在別桌的會在同一個交易裡先下桌再上新桌（換桌）。一個人同時只能在一張桌，由資料庫唯一索引擋死；但**一桌同角色可以並存**（交接時新舊發牌員短暫重疊），偵測到重疊時不擋，改在回應帶 warningcode 由前端確認。角色一律取自聘用關係，不從 body 取。",e: "Assign a staff member to a table. Assistant or higher only, and the person must be on shift and not on break. If they are already at another table, the old assignment is closed and the new one opened in the same transaction. A person can only be at one table at a time, enforced by a unique index; however two people may share the same role on one table (handover), in which case the request still succeeds and returns a warningcode for the client to confirm. The role always comes from the employment record, never from the body." },
 				auth: AUTHOWNERSTAFF,
-				params: [pathparam("tableid","牌桌 id。","Table id.",7),P("staffuserid","int",false,"目標員工 user id。省略代表自己。","Target staff user id. Omit for yourself.",{ ex: 42 }),P("replaceed","boolean",false,"true 時把該桌同角色的舊值班段關掉（真正換人）。","When true, close the existing same-role assignment on that table.",{ ex: false }),P("autoclockined","boolean",false,"預設 true：還沒打卡的人順便打上班卡。","Defaults to true: clock the person in if they have no open shift.",{ ex: true })],
+				params: [pathparam("tableid","牌桌 id。","Table id.",7),P("staffuserid","int",true,"目標員工 user id。","Target staff user id.",{ ex: 42 }),P("replaceed","boolean",false,"true 時把該桌同角色的舊值班段關掉（真正換人）。","When true, close the existing same-role assignment on that table.",{ ex: false })],
 				response: [R("data","object","上桌結果。","Assignment result.",[
 					SUB("tableid","int","牌桌 id。","Table id."),
 					SUB("staffuserid","int","員工 user id。","Staff user id."),
 					SUB("role","string","取自聘用關係的角色。","Role from the employment record."),
 					SUB("worklogid","int","對應的工時列 id，可為 null。","Related work-log id; may be null."),
-					SUB("autoclockined","boolean","是否順便打了上班卡。","Whether a shift was auto-started."),
 					SUB("movedfromtableid","int","從哪一桌換過來，沒換就是 null。","Table moved from, or null."),
 					SUB("warningcode","string","tablestaffoverlap 代表同角色並存；空字串代表沒有警告。","tablestaffoverlap means a same-role overlap; empty string means no warning."),
 					SUB("occupiedname","string","並存時對方的名字。","The other person's name when overlapping.")
 				])],
-				errors: [ETOKEN,ERR("404","ERROR_table_not_found / ERROR_session_not_found","找不到牌桌或場次。","Table or session not found."),ERR("404","ERROR_staff_not_found","此人不是該場次的有效員工。","Not an active staff member of this session."),ERR("409","ERROR_staff_already_ontable","已經在這張桌了。","Already assigned to this table."),EPERM]
+				errors: [ETOKEN,ERR("404","ERROR_table_not_found / ERROR_session_not_found","找不到牌桌或場次。","Table or session not found."),ERR("404","ERROR_staff_not_found","此人不是該場次的有效員工。","Not an active staff member of this session."),ERR("409","ERROR_staff_already_ontable","已經在這張桌了。","Already assigned to this table."),ERR("400","ERROR_staff_not_clockedin","還沒上班。","Not clocked in."),ERR("409","ERROR_staff_onbreak","正在休息。","On break."),ERR("403","ERROR_role_required","角色不足；detail 會附需要的角色、你的角色與可聯絡的人。","Role too low; detail lists the needed role, your role and who to contact.")]
 			},
 			{
 				id: "releasestafftable",method: "POST",path: "/releasestafftable/{tablestaffid}",title: { z: "員工下桌",e: "Release staff from table" },
-				desc: { z: "結束一段值班。**不影響工時** —— 離桌不等於下班（可能只是去休息或支援別的事）。要結束工時請打下班卡。",e: "End a table assignment. This does not touch the work log — leaving a table is not the same as ending a shift. Use clock-out to end the shift." },
+				desc: { z: "結束一段值班，只有助理以上可以操作。**不影響工時** —— 離桌不等於下班（可能只是去休息或支援別的事）。要結束工時請打下班卡。",e: "End a table assignment (assistant or higher). This does not touch the work log — leaving a table is not the same as ending a shift. Use clock-out to end the shift." },
 				auth: AUTHOWNERSTAFF,params: [pathparam("tablestaffid","值班段 id。","Table-assignment id.",12)],
 				response: [R("data","object","下桌結果。","Release result.",[
 					SUB("tablestaffid","int","值班段 id。","Table-assignment id."),
@@ -1804,6 +1803,136 @@ const APICATEGORIES=[
 				auth: AUTHOWNER,params: [pathparam("sessionstaffid","sessionstaff 列 id。","sessionstaff row id.",4),P("hourlyrate","int",false,"時薪；null 代表清除覆寫。","Hourly rate; null clears the override.",{ ex: 800 })],
 				response: [R("data","object","更新後的值。","Updated value.",[SUB("hourlyrate","number","時薪，可能是 null。","Hourly rate; may be null.")])],
 				errors: [ETOKEN,ERR("404","ERROR_staff_not_found / ERROR_session_not_found","找不到指派或場次。","Assignment or session not found."),EPERM]
+			}
+		]
+	},
+	{
+		key: "venue",
+		title: { z: "場地牌桌與發牌員控制",e: "Venue Tables & Dealer Control" },
+		desc: { z: "協會牌桌、現場桌況與人力、打卡範圍。角色由高到低：主辦者、助理、裁判、發牌員。",e: "Club tables, live floor and staff, and the punch area. Roles from high to low: organizer, assistant, floor, dealer." },
+		endpoints: [
+			{
+				id: "getvenuelist",method: "GET",path: "/getvenuelist",title: { z: "可進入的協會",e: "Accessible clubs" },
+				desc: { z: "列出自己擁有、受僱或單場受聘的協會與角色。limited 代表只在單一場次受聘。",e: "Clubs you own or work at, with your role. limited means hired for single sessions only." },
+				auth: AUTHTOKEN,params: [],
+				response: [R("data","object[]","協會清單。","Club list.",[
+					SUB("id","int","協會 id。","Club id."),
+					SUB("name","string","協會名稱。","Club name."),
+					SUB("ownername","string","主辦者名稱。","Organizer name."),
+					SUB("role","string","owner / assistant / floor / dealer。","owner / assistant / floor / dealer."),
+					SUB("limited","bool","是否只在單一場次受聘。","Whether hired for single sessions only.")
+				])],
+				errors: [ETOKEN]
+			},
+			{
+				id: "getvenueboard",method: "GET",path: "/getvenueboard/{clubid}",title: { z: "現場桌況與人力",e: "Live floor and staff" },
+				desc: { z: "裁判以上。回傳進行中場次的牌桌、座位、已停用牌桌、已淘汰玩家，以及發牌員本班時間段。時間段以「幾分鐘前」表示。",e: "Floor or higher. Tables, seats, disabled tables, eliminated players and each dealer's shift segments, expressed as minutes ago." },
+				auth: AUTHTOKEN,params: [pathparam("clubid","協會 id。","Club id.",3)],
+				response: [R("data","object","現場資料。","Floor data.",[
+					SUB("club","object","名稱、連續發牌上限 dealinglimit、打卡半徑 punchradius、configured 是否已設定範圍。","Name, dealinglimit, punchradius and configured."),
+					SUB("role / clubrole","string","在這個畫面與協會層級的角色。","Your role here and at club level."),
+					SUB("contact / owner","object","可聯絡的人 {role,name}。","Who to contact {role,name}."),
+					SUB("sessionlist","object[]","場次；含 tablelist（seatlist）、closedlist、outlist。","Sessions with tablelist (seatlist), closedlist and outlist."),
+					SUB("stafflist","object[]","發牌員；state 為 off / table / idle / rest，含 segmentlist。","Dealers; state is off / table / idle / rest, with segmentlist.")
+				])],
+				errors: [ETOKEN,ERR("404","ERROR_club_not_found","找不到協會。","Club not found."),ERR("403","ERROR_role_required","角色不足；detail 會附需要的角色、你的角色與可聯絡的人。","Role too low; detail lists the needed role, your role and who to contact.")]
+			},
+			{
+				id: "getclubtablelist",method: "GET",path: "/getclubtablelist/{clubid}",title: { z: "協會牌桌列表",e: "Club tables" },
+				desc: { z: "員工（含發牌員）可看。",e: "Any staff member, including dealers." },
+				auth: AUTHTOKEN,params: [pathparam("clubid","協會 id。","Club id.",3)],
+				response: [R("data","object[]","協會牌桌。","Club tables.",[
+					SUB("id","int","協會牌桌 id。","Club table id."),
+					SUB("no","int","桌號。","Table number."),
+					SUB("seatlimit","int","座位數。","Seats."),
+					SUB("disabled","bool","是否停用。","Whether disabled."),
+					SUB("sessionid / sessionname","int / string","使用中的場次，沒有時為 null。","Session using it, or null.")
+				])],
+				errors: [ETOKEN,ERR("404","ERROR_club_not_found","找不到協會。","Club not found."),ERR("403","ERROR_role_required","角色不足；detail 會附需要的角色、你的角色與可聯絡的人。","Role too low; detail lists the needed role, your role and who to contact.")]
+			},
+			{
+				id: "newclubtable",method: "POST",path: "/newclubtable/{clubid}",title: { z: "新增協會牌桌",e: "Add club tables" },
+				desc: { z: "助理以上。一次新增一段連續桌號，任何一個重複就整批不新增。",e: "Assistant or higher. Adds a continuous range; nothing is added if any number is taken." },
+				auth: AUTHTOKEN,params: [pathparam("clubid","協會 id。","Club id.",3),P("startno","int",true,"起始桌號。","First number.",{ ex: 1 }),P("endno","int",true,"結束桌號。","Last number.",{ ex: 6 }),P("seatlimit","int",true,"座位數。","Seats.",{ ex: 9 })],
+				response: dataok(),
+				errors: [ETOKEN,ERR("404","ERROR_club_not_found","找不到協會。","Club not found."),ERR("403","ERROR_role_required","角色不足；detail 會附需要的角色、你的角色與可聯絡的人。","Role too low; detail lists the needed role, your role and who to contact."),ERR("409","ERROR_club_table_duplicate","桌號重複；detail.nolist 列出重複的號碼。","Number taken; detail.nolist lists them.")]
+			},
+			{
+				id: "editclubtable",method: "PUT",path: "/editclubtable/{clubtableid}",title: { z: "修改或停用協會牌桌",e: "Edit or disable a club table" },
+				desc: { z: "助理以上。帶 no、seatlimit 修改，或帶 disabled 停用／啟用。",e: "Assistant or higher. Send no and seatlimit to edit, or disabled to switch it." },
+				auth: AUTHTOKEN,params: [pathparam("clubtableid","協會牌桌 id。","Club table id.",12),P("no","int",false,"桌號。","Table number.",{ ex: 3 }),P("seatlimit","int",false,"座位數。","Seats.",{ ex: 9 }),P("disabled","bool",false,"是否停用。","Whether disabled.",{ ex: false })],
+				response: dataok(),
+				errors: [ETOKEN,ERR("404","ERROR_club_table_not_found","找不到協會牌桌。","Club table not found."),ERR("403","ERROR_role_required","角色不足；detail 會附需要的角色、你的角色與可聯絡的人。","Role too low; detail lists the needed role, your role and who to contact."),ERR("409","ERROR_club_table_used","使用中的協會牌桌不能修改；detail.sessionname 是哪一場。","The club table is in use; detail.sessionname names the session."),ERR("409","ERROR_club_table_duplicate","桌號重複。","Number taken.")]
+			},
+			{
+				id: "deleteclubtable",method: "DELETE",path: "/deleteclubtable/{clubtableid}",title: { z: "刪除協會牌桌",e: "Delete a club table" },
+				desc: { z: "助理以上。過去場次的紀錄保留。",e: "Assistant or higher. Past session records are kept." },
+				auth: AUTHTOKEN,params: [pathparam("clubtableid","協會牌桌 id。","Club table id.",12)],
+				response: dataok(),
+				errors: [ETOKEN,ERR("404","ERROR_club_table_not_found","找不到協會牌桌。","Club table not found."),ERR("403","ERROR_role_required","角色不足；detail 會附需要的角色、你的角色與可聯絡的人。","Role too low; detail lists the needed role, your role and who to contact."),ERR("409","ERROR_club_table_used","使用中的協會牌桌不能修改；detail.sessionname 是哪一場。","The club table is in use; detail.sessionname names the session.")]
+			},
+			{
+				id: "addclubtable",method: "POST",path: "/addclubtable/{sessionid}",title: { z: "把協會牌桌加入場次",e: "Add club tables to a session" },
+				desc: { z: "裁判以上。同一場停用過的桌會重新開放原本那一張；場次已有同桌號且未關聯的牌桌會直接關聯，不另開新桌。",e: "Floor or higher. A table disabled earlier in the same session is reopened; an open, unlinked table with the same number is linked instead of creating a new one." },
+				auth: AUTHTOKEN,params: [pathparam("sessionid","場次 id。","Session id.",101),P("clubtableidlist","int[]",true,"協會牌桌 id 清單。","Club table ids.",{ ex: [12, 13] })],
+				response: dataok(),
+				errors: [ETOKEN,ERR("404","ERROR_session_not_found","找不到場次。","Session not found."),ERR("404","ERROR_club_table_not_found","找不到協會牌桌。","Club table not found."),ERR("403","ERROR_role_required","角色不足；detail 會附需要的角色、你的角色與可聯絡的人。","Role too low; detail lists the needed role, your role and who to contact."),ERR("409","ERROR_club_table_used","使用中的協會牌桌不能修改；detail.sessionname 是哪一場。","The club table is in use; detail.sessionname names the session."),ERR("409","ERROR_club_table_disabled","協會牌桌已停用。","The club table is disabled.")]
+			},
+			{
+				id: "lockseat",method: "PUT",path: "/lockseat/{tableid}",title: { z: "鎖定或解除座位",e: "Lock or unlock a seat" },
+				desc: { z: "裁判以上。鎖定的座位不會排入玩家。",e: "Floor or higher. Locked seats are never filled." },
+				auth: AUTHTOKEN,params: [pathparam("tableid","牌桌 id。","Table id.",55),P("seatno","int",true,"座位號。","Seat number.",{ ex: 8 }),P("locked","bool",true,"true 鎖定、false 解除。","true locks, false unlocks.",{ ex: true })],
+				response: dataok(),
+				errors: [ETOKEN,ERR("404","ERROR_table_not_found","找不到牌桌。","Table not found."),ERR("403","ERROR_role_required","角色不足；detail 會附需要的角色、你的角色與可聯絡的人。","Role too low; detail lists the needed role, your role and who to contact."),ERR("409","ERROR_seat_occupied_lock","座位上有玩家。","The seat is occupied.")]
+			},
+			{
+				id: "returntableplayer",method: "POST",path: "/returntableplayer/{tableid}",title: { z: "放回已淘汰的玩家",e: "Return an eliminated player" },
+				desc: { z: "裁判以上。restore 復原淘汰，不收費、籌碼不變；reentry 再入場，依場次設定收費並計入獎池。",e: "Floor or higher. restore undoes the elimination at no cost; reentry charges per the session settings and counts toward the prize pool." },
+				auth: AUTHTOKEN,params: [pathparam("tableid","牌桌 id。","Table id.",55),P("sessionplayerid","int",false,"報名 id。","Registration id.",{ ex: 88 }),P("name","string",false,"沒有報名 id 時用名稱。","Name when there is no registration id.",{ ex: "Kevin" }),P("seatno","int",true,"座位號。","Seat number.",{ ex: 5 }),P("action","string",true,"restore / reentry。","restore / reentry.",{ ex: "restore" })],
+				response: dataok(),
+				errors: [ETOKEN,ERR("404","ERROR_table_not_found","找不到牌桌。","Table not found."),ERR("403","ERROR_role_required","角色不足；detail 會附需要的角色、你的角色與可聯絡的人。","Role too low; detail lists the needed role, your role and who to contact."),ERR("409","ERROR_player_not_eliminated","玩家不在已淘汰名單。","The player is not eliminated."),ERR("409","ERROR_reentry_unavailable","已截止或次數用完。","Closed or used up."),ERR("409","ERROR_seat_locked","座位已鎖定。","The seat is locked.")]
+			},
+			{
+				id: "editclubsetting",method: "PUT",path: "/editclubsetting/{clubid}",title: { z: "修改協會設定",e: "Edit club settings" },
+				desc: { z: "只有主辦者。連續發牌上限與打卡範圍可以分開送；座標不會在任何 API 回傳。",e: "Organizer only. Send the dealing limit and punch area separately if needed; coordinates are never returned." },
+				auth: AUTHTOKEN,params: [pathparam("clubid","協會 id。","Club id.",3),P("dealinglimit","int",false,"連續發牌上限，10–240 分鐘。","Dealing limit, 10–240 minutes.",{ ex: 60 }),P("punchradius","int",false,"打卡半徑，100–500 公尺。","Punch radius, 100–500 m.",{ ex: 200 }),P("latitude","float",false,"協會緯度。","Club latitude.",{ ex: 25.05 }),P("longitude","float",false,"協會經度。","Club longitude.",{ ex: 121.52 })],
+				response: dataok(),
+				errors: [ETOKEN,ERR("404","ERROR_club_not_found","找不到協會。","Club not found."),ERR("403","ERROR_role_required","角色不足；detail 會附需要的角色、你的角色與可聯絡的人。","Role too low; detail lists the needed role, your role and who to contact."),ERR("400","ERROR_request_data_type_error","數值超出範圍。","Value out of range.")]
+			},
+			{
+				id: "getdealercontrol",method: "GET",path: "/getdealercontrol",title: { z: "發牌員控制資料",e: "Dealer control data" },
+				desc: { z: "只有本人的資料：目前狀態、本班時間段，以及上班協會的牌桌列表。不含其他發牌員。",e: "Only your own data: state, this shift's segments and the club's tables. Never includes other dealers." },
+				auth: AUTHTOKEN,params: [],
+				response: [R("data","object","本人的狀態。","Your status.",[
+					SUB("state","string","off / table / idle / rest / unemployed。","off / table / idle / rest / unemployed."),
+					SUB("shift","object","本班，未上班時為 null。","This shift; null when off."),
+					SUB("club / clublist","object / object[]","目前協會與可打卡的協會。","Current club and the clubs you can clock in at."),
+					SUB("tablelist","object[]","協會牌桌；mined 代表自己在這桌。","Club tables; mined marks your table."),
+					SUB("contact","object","可聯絡的人 {role,name}。","Who to contact {role,name}.")
+				])],
+				errors: [ETOKEN]
+			},
+			{
+				id: "checkpunchrange",method: "POST",path: "/checkpunchrange",title: { z: "確認打卡範圍",e: "Check the punch area" },
+				desc: { z: "回傳目前位置離各協會多遠、是否在範圍內。只回距離，不回協會座標；送出的位置不會保存。",e: "Distance from each club and whether you're inside. Returns distance only, never coordinates; the submitted location is not stored." },
+				auth: AUTHTOKEN,params: [P("latitude","float",true,"緯度。","Latitude.",{ ex: 25.05 }),P("longitude","float",true,"經度。","Longitude.",{ ex: 121.52 })],
+				response: [R("data","object[]","各協會的距離。","Distance per club.",[
+					SUB("clubid / name / ownername","int / string / string","協會。","Club."),
+					SUB("configured","bool","是否已設定打卡範圍。","Whether an area is set."),
+					SUB("radius / distance","int / float","半徑與距離（公尺）。","Radius and distance in metres."),
+					SUB("inranged","bool","是否在範圍內。","Whether inside.")
+				])],
+				errors: [ETOKEN,ERR("400","ERROR_location_required","沒有帶位置。","No location sent.")]
+			},
+			{
+				id: "requeststaff",method: "POST",path: "/requeststaff",title: { z: "請助理或主辦者處理",e: "Ask an assistant or the organizer" },
+				desc: { z: "以站內通知送出。內容由後端組成；同樣的請求一分鐘內只送一次。",e: "Sent as an in-app notification written by the server. Identical requests are limited to one per minute." },
+				auth: AUTHTOKEN,params: [P("kind","string",true,"dealerchange / relief / startproxy / endproxy / punchrange / clubtable / clubsetting。","dealerchange / relief / startproxy / endproxy / punchrange / clubtable / clubsetting.",{ ex: "relief" }),P("tableid","int",false,"dealerchange 用。","For dealerchange.",{ ex: 55 }),P("staffuserid","int",false,"dealerchange 建議換上的人。","Suggested dealer for dealerchange.",{ ex: 42 }),P("clubid","int",false,"協會 id。","Club id.",{ ex: 3 })],
+				response: [R("data","object","通知對象。","Who was notified.",[
+					SUB("role","string","assistant / owner。","assistant / owner."),
+					SUB("name","string","名稱。","Name.")
+				])],
+				errors: [ETOKEN,ERR("429","ERROR_request_duplicate","剛剛已通知過。","Already notified.")]
 			}
 		]
 	},

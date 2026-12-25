@@ -21,7 +21,7 @@ from function.thing import *
 from function.function import *
 from .initialize import *
 from .authhelper import gettokenuser
-from .clubhelper import getuserclublist
+from .clubhelper import clubpublic,getuserclublist
 
 # main START
 try:
@@ -125,7 +125,7 @@ try:
 					row["sortorder"]=member[0]["sortorder"]
 				return Response({
 					"success": True,
-					"data": row
+					"data": clubpublic(row)
 				},status.HTTP_200_OK,headers={"Cache-Control": "no-store"})
 			else:
 				return errorresponse("ERROR_no_permission")
