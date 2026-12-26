@@ -29,7 +29,12 @@ function tx(value){
 const AUTHOPEN={ z: "開放端點，無需帶 Token。",e: "Open endpoint — no token required." }
 const AUTHTOKEN={ z: "在 Header 帶 <code>Authorization: Bearer &lt;token&gt;</code>，<code>Content-Type: application/json</code>。",e: "Header: <code>Authorization: Bearer &lt;token&gt;</code>, <code>Content-Type: application/json</code>." }
 const AUTHADMIN={ z: "需 Bearer Token，且帳號權限需 ≥ 4（管理員）。",e: "Bearer token required, and account permission must be ≥ 4 (admin)." }
-const AUTHOWNER={ z: "需 Bearer Token，且須為該場次擁有者或管理員（部分操作開放給已指派的工作人員）。",e: "Bearer token required, and the caller must be the session owner or an admin (some actions are open to assigned staff)." }
+const AUTHOWNER={ z: "需 Bearer Token，且須為該場次主辦者或管理員（permission ≥ 4）。",e: "Bearer token required, and the caller must be the session organizer or an admin (permission ≥ 4)." }
+const AUTHASSISTANT={ z: "需 Bearer Token，且須為該場次主辦者、助理或管理員（permission ≥ 4）。",e: "Bearer token required, and the caller must be the session organizer, an assistant, or an admin (permission ≥ 4)." }
+const AUTHFLOOR={ z: "需 Bearer Token，且須為該場次主辦者、助理、裁判或管理員（permission ≥ 4）；發牌員不可。",e: "Bearer token required, and the caller must be the session organizer, an assistant, a floor, or an admin (permission ≥ 4). Dealers are refused." }
+const AUTHRECORD={ z: "需 Bearer Token，且可在該場次記錄手牌：開啟統一手牌紀錄時為主辦者、受聘人員或管理員；未開啟時為主辦者、已確認的玩家或管理員。",e: "Bearer token required, and the caller must be allowed to record hands: the organizer, hired staff or an admin when unified hand recording is on; otherwise the organizer, a confirmed player or an admin." }
+const AUTHHANDEDIT={ z: "需 Bearer Token，且須為這手牌的建立者、該場次主辦者、管理員，或開啟統一手牌紀錄時的受聘人員。",e: "Bearer token required, and the caller must be the hand's creator, the session organizer, an admin, or hired staff when unified hand recording is on." }
+const AUTHSUPERADMIN={ z: "需 Bearer Token，且帳號權限需 ≥ 5。",e: "Bearer token required, and account permission must be ≥ 5." }
 const AUTHOWNERSTAFF={ z: "需 Bearer Token，且須為該場次擁有者、管理員（permission ≥ 4）或該場次聘用人員（sessionstaff / userstaff）。",e: "Bearer token required, and the caller must be the session owner, an admin (permission ≥ 4), or staff hired for the session (sessionstaff / userstaff)." }
 const AUTHPATHTOKEN={ z: "以網址中的驗證 token 進行驗證，無需 Bearer Token。",e: "Authenticated via the verification token in the URL; no Bearer token needed." }
 
@@ -37,6 +42,7 @@ const AUTHPATHTOKEN={ z: "以網址中的驗證 token 進行驗證，無需 Bear
 const ETOKEN={ code: "401",data: "ERROR_token_not_found / ERROR_token_error",desc: { z: "Token 缺失或無效。",e: "Token missing or invalid." } }
 const EPERM={ code: "403",data: "ERROR_no_permission",desc: { z: "登入者對此資源沒有操作權限。",e: "The caller has no permission for this resource." } }
 const EREQ={ code: "400",data: "ERROR_request_data_not_found / ERROR_request_data_type_error",desc: { z: "request body 非合法 JSON，或必填欄位缺失／型別錯誤。",e: "Request body is not valid JSON, or a required field is missing / has the wrong type." } }
+const EROLE={ code: "403",data: "ERROR_role_required",desc: { z: "角色層級不足。<code>detail</code> 另附 needrole（需要的角色）、role（你的角色）與 contact（可以找誰）。與該場次無關的人回 ERROR_no_permission。",e: "Role too low. <code>detail</code> also carries needrole, role and contact (who to ask). Callers unrelated to the session get ERROR_no_permission." } }
 
 function ERR(code,data,z,e){
 	return { code: code,data: data,desc: { z: z,e: e } }
@@ -235,19 +241,19 @@ const APICATEGORIES=[
 	{
 		key: "auth",
 		title: { z: "登入與帳號",e: "Sign-in & Account" },
-		desc: { z: "Firebase 登入換取系統 Token，以及登入狀態查詢。",e: "Exchange a Firebase login for a system token, and check sign-in state." },
+		desc: { z: "以 Google 登入憑證換取系統 Token，以及登入狀態查詢。",e: "Exchange a Google sign-in for a system token, and check sign-in state." },
 		endpoints: [
 			{
 				id: "signin",method: "POST",path: "/signin",title: { z: "登入",e: "Sign in" },
-				desc: { z: "以 Firebase idToken 換取系統 Token。回傳 signup 標記表示此帳號是否已完成註冊。",e: "Exchange a Firebase idToken for a system token. The signup flag indicates whether the account has finished registration." },
+				desc: { z: "以 Google 登入憑證換取系統 Token，<code>accesstoken</code> 與 <code>idtoken</code> 擇一，兩者都帶時使用 accesstoken。回傳 signup 標記表示此帳號是否已完成註冊。",e: "Exchange a Google credential for a system token. Send either <code>accesstoken</code> or <code>idtoken</code>; accesstoken wins if both are sent. The signup flag indicates whether the account has finished registration." },
 				auth: AUTHOPEN,
-				params: [P("idtoken","string",true,"Firebase 簽發的 idToken。","The idToken issued by Firebase.",{ ex: "<firebase-id-token>" })],
+				params: [P("accesstoken","string",false,"Google OAuth access token；必須是發給本系統的 client。","Google OAuth access token, issued to this system's client.",{ ex: "<google-access-token>" }),P("idtoken","string",false,"Google ID token；沒有 accesstoken 時必填。","Google ID token; required when accesstoken is absent.",{ ex: "<google-id-token>" })],
 				response: [
 					R("data.token","string","後續 API 使用的 Bearer Token。","The Bearer token for subsequent API calls.",null),
 					R("data.signup","bool","true 表示尚未註冊，需呼叫 /signup。","true means the account has not registered yet; call /signup.",null),
 					R("data.uid / email / name / picture / language","string","帳號基本資料。","Basic account profile.",null)
 				],
-				errors: [ERR("400","ERROR_signin_error","idToken 無效或驗證失敗。","idToken is invalid or verification failed.")]
+				errors: [ERR("400","ERROR_signin_error","憑證無效或驗證失敗。","The credential is invalid or verification failed."),ERR("400","ERROR_user_banned","帳號已被封鎖。","The account is blocked.")]
 			},
 			{
 				id: "signup",method: "POST",path: "/signup",title: { z: "註冊",e: "Sign up" },
@@ -459,6 +465,12 @@ const APICATEGORIES=[
 				params: [P("langkey","string",true,"zhtw / en。","zhtw / en.",{ ex: "en" })],
 				response: [R("data","string","更新後的語系。","The updated language.",null)],
 				errors: [ETOKEN,EREQ]
+			},
+			{
+				id: "editusercardfacemode",method: "PUT",path: "/editusercardfacemode",title: { z: "修改牌面配色",e: "Update card face mode" },
+				desc: { z: "設定撲克牌使用兩色或四色花色，跟著帳號保存。",e: "Choose two- or four-color suits. Saved with the account." },
+				auth: AUTHTOKEN,params: [P("cardfacemode","string",true,"two / four；其他值視為 four。","two / four; any other value becomes four.",{ ex: "four" })],
+				response: [R("data","string","更新後的設定。","The updated setting.",null)],errors: [ETOKEN]
 			},
 			{
 				id: "edituserchipcolors",method: "PUT",path: "/edituserchipcolors",title: { z: "修改籌碼色票",e: "Update chip colors" },
@@ -749,6 +761,37 @@ const APICATEGORIES=[
 					R("event","object[]","賽事類型。","Event types.",[SUB("id","int","類型 id。","Type id."),SUB("name","string","名稱。","Name.")])
 				])],
 				errors: [ETOKEN,ERR("404","ERROR_user_not_found","找不到使用者。","User not found.")]
+			},
+			{
+				id: "getgametypesettinglist",method: "GET",path: "/getgametypesettinglist",title: { z: "遊戲類型設定列表",e: "Game type settings" },
+				desc: { z: "取得全站遊戲類型與流程設定。",e: "Get the site-wide game types and their flow settings." },
+				auth: AUTHSUPERADMIN,params: [],
+				response: [R("data","object[]","遊戲類型陣列。","Array of game types.",[
+					SUB("id","int","類型 id。","Type id."),SUB("code","string","代碼。","Code."),SUB("name","string","名稱。","Name."),
+					SUB("description","string","說明。","Description."),SUB("enabled","bool","是否啟用。","Whether enabled."),SUB("flow","object[]","流程步驟。","Flow steps.")
+				])],
+				errors: [ETOKEN,EPERM]
+			},
+			{
+				id: "savegametypesetting",method: "POST",path: "/savegametypesetting",title: { z: "儲存遊戲類型",e: "Save game type" },
+				desc: { z: "帶 id 為修改，沒帶為新增。",e: "Edits when id is sent, creates otherwise." },
+				auth: AUTHSUPERADMIN,
+				params: [
+					P("id","int",false,"要修改的類型 id。","The type id to edit.",null),
+					P("code","string",true,"代碼，1～20 個英文大寫或數字。ZZ 為必要的其他類型，一律啟用。","Code: 1–20 uppercase letters or digits. ZZ is the required fallback type and is always enabled.",{ ex: "HE" }),
+					P("name","string",true,"名稱。","Name.",{ ex: "Hold'em" }),
+					P("description","string",false,"說明。","Description.",{ ex: "" }),
+					P("enabled","bool",false,"是否啟用，預設 true。","Whether enabled, default true.",{ ex: true }),
+					P("flow","object[]",false,"流程步驟：kind、title、detail、cardcount、actionfrom、condition；留空時套用預設流程。","Flow steps: kind, title, detail, cardcount, actionfrom, condition; the default flow is used when empty.",null)
+				],
+				response: [R("data.id","int","類型 id。","Type id.",null)],
+				errors: [ETOKEN,ERR("400","ERROR_invalid_gametype_code","代碼格式不符。","Invalid code format."),ERR("409","ERROR_duplicate_gametype_code","代碼已存在。","The code already exists."),ERR("404","ERROR_type_not_found","找不到類型。","Type not found."),EREQ,EPERM]
+			},
+			{
+				id: "deletegametypesetting",method: "POST",path: "/deletegametypesetting/{gametypeid}",title: { z: "刪除遊戲類型",e: "Delete game type" },
+				desc: { z: "軟刪除遊戲類型；代碼 ZZ 不能刪除。",e: "Soft-delete a game type; code ZZ cannot be deleted." },
+				auth: AUTHSUPERADMIN,params: [pathparam("gametypeid","類型 id。","Type id.",3)],
+				response: dataok(),errors: [ETOKEN,ERR("404","ERROR_type_not_found","找不到類型。","Type not found."),ERR("400","ERROR_zz_required","ZZ 是必要類型。","ZZ is a required type."),EPERM]
 			}
 		]
 	},
@@ -999,7 +1042,7 @@ const APICATEGORIES=[
 					P("description","string",false,"說明。","Description.",{ ex: "" })
 				],
 				response: [R("data","int","新建立的場次 id。","The new session id.",null)],
-				errors: [ETOKEN,EREQ,EPERM]
+				errors: [ETOKEN,EREQ,EROLE,EPERM]
 			},
 			{
 				id: "copysession",method: "POST",path: "/copysession/{sessionid}",title: { z: "複製場次",e: "Copy session" },
@@ -1011,13 +1054,13 @@ const APICATEGORIES=[
 			{
 				id: "editsession",method: "PUT",path: "/editsession/{sessionid}",title: { z: "編輯場次",e: "Edit session" },
 				desc: { z: "完整更新場次設定（欄位同 /newsession）。gametypeid / limittypeid / stacktypeid / eventtypeid 四個模板欄位為部分更新：request 未帶時不會清空既有值。",e: "Fully update session settings (fields identical to /newsession). The four template fields gametypeid / limittypeid / stacktypeid / eventtypeid are patched: when absent from the request the existing values are kept." },
-				auth: AUTHOWNER,params: [pathparam("sessionid","場次 id。","Session id.",101),P("（同 newsession）","mixed",true,"與新增場次相同的欄位集合；gametypeid / limittypeid / stacktypeid / eventtypeid 未帶時不更新。","The same field set as create session; gametypeid / limittypeid / stacktypeid / eventtypeid are left unchanged when omitted.",null)],
-				response: dataok(),errors: [ETOKEN,ERR("404","ERROR_session_not_found","找不到場次。","Session not found."),EREQ,EPERM]
+				auth: AUTHFLOOR,params: [pathparam("sessionid","場次 id。","Session id.",101),P("（同 newsession）","mixed",true,"與新增場次相同的欄位集合；gametypeid / limittypeid / stacktypeid / eventtypeid 未帶時不更新。","The same field set as create session; gametypeid / limittypeid / stacktypeid / eventtypeid are left unchanged when omitted.",null)],
+				response: dataok(),errors: [ETOKEN,ERR("404","ERROR_session_not_found","找不到場次。","Session not found."),EREQ,EROLE,EPERM]
 			},
 			{
 				id: "editsessionsettings",method: "PUT",path: "/editsessionsettings/{sessionid}",title: { z: "局部更新設定",e: "Patch session settings" },
 				desc: { z: "部分更新場次設定（所有欄位皆為選填），可同時更新籌碼與自動開賽設定。",e: "Partially update session settings (all fields optional); can update chips and auto-start together." },
-				auth: AUTHOWNER,params: [
+				auth: AUTHFLOOR,params: [
 					pathparam("sessionid","場次 id。","Session id.",101),
 					P("name","string",false,"場次名稱。","Session name.",{ ex: "Friday Main Event" }),
 					P("buyin","int",false,"買入金額。","Buy-in amount.",{ ex: 1000 }),
@@ -1025,6 +1068,16 @@ const APICATEGORIES=[
 					P("openregistration","bool",false,"是否開放玩家自行報名。","Whether self-registration is open.",{ ex: true }),
 					P("chips","object[]",false,"籌碼設定陣列。","Chip settings array.",{ ex: [{ value: 100,color: "#000000" }] }),
 					P("autostartbytime","bool",false,"是否依時間自動開賽。屬計時器設定：僅擁有者、管理員或 floor / assistant 可改，dealer 帶此欄位會回 403 ERROR_no_permission。","Whether to auto-start by time. Timer-related: only the owner, admins, or floor / assistant staff may change it; a dealer sending this field gets 403 ERROR_no_permission.",{ ex: false }),
+					P("raisecap","int",false,"每街加注次數上限。","Maximum raises per street.",{ ex: 4 }),
+					P("ticketenabled","bool",false,"是否可用票券付款。","Whether ticket payment is allowed.",{ ex: false }),
+					P("ticketvalue","int",false,"票券價值。","Ticket value.",{ ex: 1000 }),
+					P("broadcastopen","bool",false,"是否開放場外轉播。","Whether the public broadcast is open.",{ ex: false }),
+					P("broadcastdelay","int",false,"轉播延遲分鐘數。","Broadcast delay in minutes.",{ ex: 5 }),
+					P("broadcastshowcard","bool",false,"轉播是否顯示底牌。","Whether the broadcast shows hole cards.",{ ex: true }),
+					P("broadcasth4h","bool",false,"是否由裁判逐手放行。開啟當下的既有手牌視為已放行。","Whether hands are released one by one. Hands that already exist when it is turned on count as released.",{ ex: false }),
+					P("brandname / brandcolor / brandlogo","string",false,"大螢幕的品牌名稱（最多 120 字）、主色與標誌網址。","Display-screen brand name (up to 120 characters), accent color and logo URL.",null),
+					P("displayfields","string",false,"大螢幕要隱藏的區塊。","Blocks hidden on the display screen.",null),
+					P("columnorder","string",false,"大螢幕的欄位順序。","Column order on the display screen.",null),
 					P("（其餘 /newsession 欄位）","mixed",false,"/newsession 的任一欄位皆可帶入，均為選填。","Any field from /newsession may be sent; all optional.",null)
 				],
 				response: [R("data","object","更新後的場次物件。","The updated session object.",sessionfields().concat([R("chips","object[]","籌碼設定。","Chip settings.",chipfields()),SUB("autostartbytime","bool","是否依時間自動開賽。","Whether to auto-start by time.")]))],
@@ -1033,7 +1086,7 @@ const APICATEGORIES=[
 			{
 				id: "editsessionresult",method: "PUT",path: "/editsessionresult/{sessionid}",title: { z: "更新場次結果",e: "Update session result" },
 				desc: { z: "登錄場次最終結果（損益、名次、獎品）。",e: "Record the final session result (profit, placement, prize)." },
-				auth: AUTHOWNER,
+				auth: AUTHFLOOR,
 				params: [
 					pathparam("sessionid","場次 id。","Session id.",101),
 					P("reentrycount","int",true,"再入次數。","Re-entry count.",{ ex: 0 }),
@@ -1049,7 +1102,7 @@ const APICATEGORIES=[
 			{
 				id: "searchsessionrelations",method: "GET",path: "/searchsessionrelations/{sessionid}",title: { z: "搜尋可關聯場次",e: "Search linkable sessions" },
 				desc: { z: "搜尋同一擁有者底下可建立關聯的場次。",e: "Search sessions under the same owner that can be linked." },
-				auth: AUTHOWNER,
+				auth: AUTHFLOOR,
 				params: [pathparam("sessionid","場次 id。","Session id.",101),queryparam("keyword","string","名稱或 token。","Name or token."),queryparam("page","int","頁碼，預設 1。","Page number, default 1."),queryparam("limit","int","每頁筆數，預設 10。","Page size, default 10.")],
 				response: [R("data","object","搜尋結果。","Search result.",[
 					R("sessions","object[]","可關聯場次。","Linkable sessions.",[SUB("id","int","場次 id。","Session id."),SUB("name","string","場次名稱。","Session name."),SUB("token","string","場次 token。","Session token."),SUB("starttime","string","開始時間。","Start time.")],"limit"),
@@ -1060,7 +1113,7 @@ const APICATEGORIES=[
 			{
 				id: "editsessionrelations",method: "PUT",path: "/editsessionrelations/{sessionid}",title: { z: "設定場次關聯",e: "Set session relations" },
 				desc: { z: "建立或更新多日／衛星賽關聯。",e: "Create or update multi-day / satellite relations." },
-				auth: AUTHOWNER,
+				auth: AUTHFLOOR,
 				params: [pathparam("sessionid","場次 id。","Session id.",101),P("relationtype","string",true,"satellite / multiday。","satellite / multiday.",{ ex: "satellite" }),P("direction","string",false,"outgoing / incoming，預設 outgoing。","outgoing / incoming, default outgoing.",{ ex: "outgoing" }),P("targetids","int[]",false,"目標場次 id 陣列。","Array of target session ids.",{ ex: [102,103] })],
 				response: [R("data","object","更新後關聯。","Updated relations.",[R("outgoing","object[]","往外關聯場次。","Outgoing linked sessions.",relationsessionfields()),R("incoming","object[]","往內關聯場次。","Incoming linked sessions.",relationsessionfields())])],
 				errors: [ETOKEN,ERR("404","ERROR_session_not_found","找不到場次。","Session not found."),EREQ,EPERM]
@@ -1068,8 +1121,8 @@ const APICATEGORIES=[
 			{
 				id: "deletesession",method: "DELETE",path: "/deletesession/{sessionid}",title: { z: "刪除場次",e: "Delete session" },
 				desc: { z: "軟刪除場次，並在同一交易內連動軟刪其 seriessession（系列賽關聯）、sessionstaff（場次工作人員）與 sessionplayer（報名）。主辦者與助理可以刪除任何場次；裁判只能刪除沒有報名、入座、手牌、計時或工時紀錄的場次。",e: "Soft-delete a session, and within the same transaction soft-delete its seriessession (series links), sessionstaff (session staff) and sessionplayer (registrations). The organizer and assistants may delete any session; floors may delete only sessions with no registrations, seats, hands, timer activity or work records." },
-				auth: AUTHOWNER,params: [pathparam("sessionid","場次 id。","Session id.",101)],
-				response: dataok(),errors: [ETOKEN,ERR("404","ERROR_session_not_found","找不到場次。","Session not found."),EPERM]
+				auth: AUTHFLOOR,params: [pathparam("sessionid","場次 id。","Session id.",101)],
+				response: dataok(),errors: [ETOKEN,ERR("404","ERROR_session_not_found","找不到場次。","Session not found."),ERR("403","ERROR_session_not_clean","裁判只能刪除沒有使用紀錄的場次；detail 附可以聯絡的人。","A floor may only delete sessions with no activity; detail says who to contact."),EROLE,EPERM]
 			},
 			{
 				id: "batchcreatesessions",method: "POST",path: "/batchcreatesessions",title: { z: "批量建立多日賽",e: "Batch-create multi-day flights" },
@@ -1211,7 +1264,7 @@ const APICATEGORIES=[
 			{
 				id: "getseriesleaderboard",method: "GET",path: "/getseriesleaderboard/{seriesid}",title: { z: "系列賽排行榜",e: "Series leaderboard" },
 				desc: { z: "彙總系列賽底下各「主辦」場次的報名玩家成績，依系列賽的計分方式排序。",e: "Aggregate registered-player results across the series' hosted sessions, sorted by the series' scoring type." },
-				auth: AUTHTOKEN,params: [pathparam("seriesid","系列賽 id。","Series id.",5)],
+				auth: AUTHTOKEN,params: [pathparam("seriesid","系列賽 id。","Series id.",5),queryparam("page","int","頁碼，預設 1。","Page number, default 1."),queryparam("limit","int","每頁筆數，預設 20。","Page size, default 20.")],
 				response: [
 					R("data.scoringtype","string","計分方式：profit / place / points。","Scoring type: profit / place / points.",null),
 					R("data.leaderboard","object[]","排行榜陣列。","Leaderboard array.",[
@@ -1226,7 +1279,8 @@ const APICATEGORIES=[
 						SUB("points","int","積分（scoringtype=points 時使用）。","Points (used when scoringtype=points)."),
 						SUB("bestplace","int","最佳名次（可為 null）。","Best placement (nullable)."),
 						SUB("rank","int","排名。","Rank.")
-					])
+					],"limit"),
+					R("data.pagination","object","分頁資訊。","Pagination info.",paginationfields())
 				],
 				errors: [ETOKEN,ERR("404","ERROR_series_not_found","找不到系列賽。","Series not found."),EPERM]
 			}
@@ -1300,14 +1354,14 @@ const APICATEGORIES=[
 				id: "edittable",method: "PUT",path: "/edittable/{tableid}",title: { z: "編輯牌桌",e: "Edit table" },
 				desc: { z: "更新牌桌編號。",e: "Update the table number." },
 				auth: AUTHOWNER,params: [pathparam("tableid","牌桌 id。","Table id.",55),P("no","int",true,"桌號。","Table number.",{ ex: 2 })],
-				response: dataok(),errors: [ETOKEN,ERR("404","ERROR_table_not_found","找不到牌桌。","Table not found."),EREQ,EPERM]
+				response: dataok(),errors: [ETOKEN,ERR("404","ERROR_table_not_found","找不到牌桌。","Table not found."),EREQ,ERR("404","ERROR_session_not_found","找不到場次。","Session not found."),EPERM]
 			},
 			{
 				id: "edittablesetting",method: "PUT",path: "/edittablesetting/{tableid}",title: { z: "牌桌設定",e: "Table setting" },
 				desc: { z: "設定牌桌座位數、首莊位置、自家座位與鎖定座位。新增鎖定時，座位必須為空位。",e: "Set the table's seat count, first-dealer position, own seat and locked seats. A newly locked seat must be empty." },
 				auth: AUTHOWNER,
 				params: [pathparam("tableid","牌桌 id。","Table id.",55),P("maxseat","string",true,"2–10。","2–10.",{ ex: "9" }),P("firstdealerplace","string",true,"首莊座位（1–10）。","First-dealer seat (1–10).",{ ex: "1" }),P("selfseating","string",true,"自家座位（1–10）。","Own seat (1–10).",{ ex: "5" }),P("lockedseatlist","int[]",false,"鎖定座位號陣列；未帶時保留既有設定。","Locked seat numbers; omitted keeps the current setting.",{ ex: [9] })],
-				response: dataok(),errors: [ETOKEN,ERR("404","ERROR_table_not_found","找不到牌桌。","Table not found."),ERR("409","ERROR_seat_occupied_lock","欲鎖定的座位已有玩家。","A seat being locked is occupied."),EREQ,EPERM]
+				response: dataok(),errors: [ETOKEN,ERR("404","ERROR_table_not_found","找不到牌桌。","Table not found."),ERR("409","ERROR_seat_occupied_lock","欲鎖定的座位已有玩家。","A seat being locked is occupied."),EREQ,ERR("404","ERROR_session_not_found","找不到場次。","Session not found."),EPERM]
 			},
 			{
 				id: "savetableplayers",method: "PUT",path: "/savetableplayers/{tableid}",title: { z: "儲存在桌玩家",e: "Save table players" },
@@ -1320,47 +1374,59 @@ const APICATEGORIES=[
 					SUB("chip","int","籌碼量（可選）。","Chip amount (optional)."),
 					SUB("unknownchip","bool","籌碼未知（可選）。","Chip unknown (optional).")
 				],ex: [{ seatno: 1,sessionplayerid: 88,chip: 30000 }] })],
-				response: dataok(),errors: [ETOKEN,ERR("404","ERROR_table_not_found","找不到牌桌。","Table not found."),ERR("404","ERROR_registration_not_found","找不到報名玩家。","Registered player not found."),ERR("409","ERROR_seat_locked","指定座位已鎖定。","The requested seat is locked."),EPERM]
+				response: dataok(),errors: [ETOKEN,ERR("404","ERROR_table_not_found","找不到牌桌。","Table not found."),ERR("404","ERROR_registration_not_found","找不到報名玩家。","Registered player not found."),ERR("409","ERROR_seat_locked","指定座位已鎖定。","The requested seat is locked."),ERR("404","ERROR_session_not_found","找不到場次。","Session not found."),EPERM]
 			},
 			{
 				id: "eliminatetableplayer",method: "POST",path: "/eliminatetableplayer/{tableid}",title: { z: "淘汰在桌玩家",e: "Eliminate table player" },
 				desc: { z: "將指定座位／玩家標記為淘汰。",e: "Mark a given seat / player as eliminated." },
-				auth: AUTHOWNER,
+				auth: AUTHFLOOR,
 				params: [pathparam("tableid","牌桌 id。","Table id.",55),P("sessionplayerid","int",false,"玩家報名 id。","Registered player id.",{ ex: 88 }),P("seatno","int",false,"座位號。","Seat number.",{ ex: 1 })],
-				response: dataok(),errors: [ETOKEN,ERR("404","ERROR_table_not_found","找不到牌桌。","Table not found."),EPERM]
+				response: dataok(),errors: [ETOKEN,ERR("404","ERROR_table_not_found","找不到牌桌。","Table not found."),ERR("404","ERROR_session_not_found","找不到場次。","Session not found."),ERR("404","ERROR_registration_not_found","找不到報名玩家，或玩家不在這張桌。","Registered player not found, or not seated at this table."),EROLE,EPERM]
 			},
 			{
 				id: "movetableplayer",method: "POST",path: "/movetableplayer/{tableid}",title: { z: "移動玩家",e: "Move player" },
-				desc: { z: "將玩家移動到另一張牌桌；指定或自動選位都會排除鎖定座位。",e: "Move a player to another table; explicit and automatic placement both exclude locked seats." },
-				auth: AUTHOWNER,
+				desc: { z: "將玩家移動到同場次的另一張牌桌。帶 targetseatno 就坐到指定座位；沒帶或為 0 時坐到目標桌第一個空位。已坐人、鎖定的座位與已關閉的牌桌都不能移入。連結帳號的場次以 sessionplayerid 指定玩家，其他場次以 seatno 指定。",e: "Move a player to another table in the same session. With targetseatno the player takes that seat; without it (or 0) the first free seat at the target table is used. Occupied or locked seats and closed tables are refused. Account-linked sessions identify the player by sessionplayerid, others by seatno." },
+				auth: AUTHFLOOR,
 				params: [
 					pathparam("tableid","來源牌桌 id。","Source table id.",55),
-					P("targettableid","int",true,"目標牌桌 id。","Target table id.",{ ex: 56 }),
+					P("targettableid","int | \"auto\"",true,"目標牌桌 id。帶 <code>\"auto\"</code> 時，從其他開放牌桌的所有空位隨機抽一個並直接移動，不考慮各桌人數；此時忽略 targetseatno。","Target table id. <code>\"auto\"</code> picks one free seat at random across all other open tables and moves immediately, without balancing headcount; targetseatno is then ignored.",{ ex: 56 }),
+					P("targetseatno","int",false,"目標座位號。","Target seat number.",{ ex: 6 }),
 					P("sessionplayerid","int",false,"以報名玩家 id 指定要移動的玩家。","Identify the player to move by registration id.",{ ex: 88 }),
 					P("seatno","int",false,"以座位號指定要移動的玩家。","Identify the player to move by seat number.",{ ex: 1 })
 				],
-				response: dataok(),errors: [ETOKEN,ERR("404","ERROR_table_not_found","找不到牌桌。","Table not found."),ERR("409","ERROR_seat_locked","目標座位已鎖定。","The target seat is locked."),EPERM]
+				response: [R("data.targettableid","int","實際移到的牌桌 id。","The table the player moved to.",null),R("data.targetseatno","int","實際坐下的座位號。","The seat the player took.",null)],errors: [ETOKEN,ERR("400","ERROR_request_data_type_error","目標座位已有人、超出座位數、沒有空位，或來源與目標是同一張桌。","The target seat is taken or out of range, there is no free seat, or source and target are the same table."),ERR("404","ERROR_table_not_found","找不到牌桌。","Table not found."),ERR("409","ERROR_seat_locked","目標座位已鎖定。","The target seat is locked."),ERR("404","ERROR_session_not_found","找不到場次。","Session not found."),ERR("404","ERROR_registration_not_found","找不到報名玩家，或玩家不在這張桌。","Registered player not found, or not seated at this table."),ERR("400","ERROR_table_closed","目標牌桌已關閉。","The target table is closed."),EROLE,EPERM]
 			},
 			{
 				id: "mergetableplayers",method: "POST",path: "/mergetableplayers/{tableid}",title: { z: "併桌",e: "Merge tables" },
 				desc: { z: "將整桌玩家併入目標牌桌；鎖定座位不計入可用空位。",e: "Merge a whole table into a target table; locked seats do not count as available capacity." },
-				auth: AUTHOWNER,
-				params: [pathparam("tableid","來源牌桌 id。","Source table id.",55),P("targettableid","int",true,"目標牌桌 id。","Target table id.",{ ex: 56 })],
-				response: dataok(),errors: [ETOKEN,ERR("404","ERROR_table_not_found","找不到牌桌。","Table not found."),EPERM]
+				auth: AUTHFLOOR,
+				params: [pathparam("tableid","來源牌桌 id。","Source table id.",55),P("targettableid","int | \"auto\"",true,"目標牌桌 id。帶 <code>\"auto\"</code> 時，把玩家平均分到其他開放牌桌，座位隨機。","Target table id. <code>\"auto\"</code> spreads the players across the other open tables at random seats.",{ ex: 56 })],
+				response: [
+					R("data.sourcetableno / sourcetablename","mixed","來源牌桌的桌號與桌名。","Source table number and name.",null),
+					R("data.targettableno / targettablename","mixed","目標牌桌的桌號與桌名；auto 時為 null。","Target table number and name; null for auto.",null),
+					R("data.moves","object[]","每位玩家的去向。","Where each player went.",[
+						SUB("playername","string","玩家名稱。","Player name."),
+						SUB("playerid","string","玩家代碼。","Player code."),
+						SUB("fromseatno","int","原座位號。","Original seat."),
+						SUB("totableno","int","新桌號。","New table number."),
+						SUB("totablename","string","新桌名。","New table name."),
+						SUB("toseatno","int","新座位號。","New seat.")
+					])
+				],errors: [ETOKEN,ERR("404","ERROR_table_not_found","找不到牌桌。","Table not found."),ERR("404","ERROR_session_not_found","找不到場次。","Session not found."),ERR("400","ERROR_table_closed","目標牌桌已關閉。","The target table is closed."),ERR("409","ERROR_table_seat_not_enough","其他開放牌桌的空位不夠，一個人都不會移動。","Not enough free seats at other open tables; nobody is moved."),EROLE,EPERM]
 			},
 			{
 				id: "closetable",method: "POST",path: "/closetable/{tableid}",title: { z: "關閉／重新開放牌桌",e: "Close or reopen a table" },
 				desc: { z: "切換牌桌的開放狀態。裁判以上。關閉不刪任何資料；桌上還有玩家時帶 moveplayered，會先隨機移到同場次其他桌，空位不夠就不關閉。重新開放就是把關閉時間清掉。同一個端點負責兩個方向，由 closed 決定。",e: "Toggle whether a table accepts new players. Floor or higher. Closing never deletes data; with moveplayered, seated players first move to random seats at other tables, and nothing closes if seats run out. Reopening simply clears the closed timestamp. One endpoint handles both directions, selected by closed." },
-				auth: AUTHOWNER,
+				auth: AUTHFLOOR,
 				params: [pathparam("tableid","牌桌 id。","Table id.",55),P("closed","bool",true,"true 關閉、false 重新開放。","true closes the table, false reopens it.",{ ex: true }),P("moveplayered","bool",false,"關閉前先把玩家移到其他桌。","Move players to other tables before closing.",{ ex: true })],
 				response: [R("data.closed","bool","切換後的狀態，與送出的 closed 相同。","The resulting state, same as the closed value sent.",null),R("data.movecount","int","移走的玩家數。","Number of players moved.",null)],
-				errors: [ETOKEN,ERR("404","ERROR_table_not_found","找不到牌桌。","Table not found."),ERR("404","ERROR_session_not_found","找不到場次。","Session not found."),EPERM]
+				errors: [ETOKEN,ERR("404","ERROR_table_not_found","找不到牌桌。","Table not found."),ERR("404","ERROR_session_not_found","找不到場次。","Session not found."),ERR("409","ERROR_table_seat_not_enough","其他開放牌桌的空位不夠，一個人都不會移動。","Not enough free seats at other open tables; nobody is moved."),ERR("409","ERROR_club_table_disabled","重新開放時，來源的協會牌桌已停用。","The linked club table is disabled when reopening."),ERR("409","ERROR_club_table_used","重新開放時，同一張協會牌桌正在其他場次使用。","The linked club table is in use by another session when reopening."),EROLE,EPERM]
 			},
 			{
 				id: "deletetable",method: "DELETE",path: "/deletetable/{tableid}",title: { z: "刪除牌桌",e: "Delete table" },
 				desc: { z: "只軟刪指定的那張牌桌，不會連動刪除場次其他牌桌或手牌資料。",e: "Soft-deletes only the specified table; other tables and hand data in the session are untouched." },
 				auth: AUTHOWNER,params: [pathparam("tableid","牌桌 id。","Table id.",55)],
-				response: dataok(),errors: [ETOKEN,ERR("404","ERROR_table_not_found","找不到牌桌。","Table not found."),EPERM]
+				response: dataok(),errors: [ETOKEN,ERR("404","ERROR_table_not_found","找不到牌桌。","Table not found."),ERR("404","ERROR_session_not_found","找不到場次。","Session not found."),EPERM]
 			},
 			{
 				id: "getsessiontableboard",method: "GET",path: "/getsessiontableboard/{sessionid}",title: { z: "多牌桌總覽看板",e: "Multi-table overview board" },
@@ -1413,7 +1479,7 @@ const APICATEGORIES=[
 					P("chip","int",false,"籌碼量（整數）。","Chip amount (integer).",{ ex: 30000 })
 				],
 				response: [R("data","int","新建立的座位記錄 id。","The new seating record id.",null)],
-				errors: [ETOKEN,ERR("404","ERROR_seating_not_found / ERROR_session_not_found","找不到牌桌或場次。","Table or session not found."),ERR("400","ERROR_request_data_type_error","seatno 非整數或不在 1～maxseat 範圍。","seatno is not an integer or is outside 1–maxseat."),ERR("409","ERROR_seat_locked","座位已鎖定。","The seat is locked."),EREQ,EPERM]
+				errors: [ETOKEN,ERR("404","ERROR_seating_not_found / ERROR_session_not_found","找不到牌桌或場次。","Table or session not found."),ERR("400","ERROR_request_data_type_error","seatno 非整數或不在 1～maxseat 範圍。","seatno is not an integer or is outside 1–maxseat."),ERR("409","ERROR_seat_locked","座位已鎖定。","The seat is locked."),EREQ,ERR("400","ERROR_table_closed","目標牌桌已關閉。","The target table is closed."),EPERM]
 			},
 			{
 				id: "deleteseating",method: "DELETE",path: "/deleteseating/{seatingid}",title: { z: "刪除座位記錄",e: "Delete seating record" },
@@ -1433,18 +1499,18 @@ const APICATEGORIES=[
 				desc: { z: "玩家自行報名一個開放報名的場次。",e: "A player registers themselves for an open session." },
 				auth: AUTHTOKEN,params: [pathparam("sessionid","場次 id。","Session id.",101)],
 				response: [R("data.id","int","新建立的報名 id。","The new registration id.",null)],
-				errors: [ETOKEN,ERR("400","ERROR_session_not_open_for_registration / ERROR_already_registered / ERROR_staff_cannot_register","未開放、已報名或工作人員不可報名等。","Not open, already registered, or staff cannot register.")]
+				errors: [ETOKEN,ERR("400","ERROR_session_not_open_for_registration / ERROR_already_registered / ERROR_staff_cannot_register","未開放、已報名或工作人員不可報名等。","Not open, already registered, or staff cannot register."),ERR("404","ERROR_session_not_found","找不到場次。","Session not found."),ERR("400","ERROR_cannot_register_own_session","不能報名自己主辦的場次。","You cannot register for your own event."),ERR("400","ERROR_session_ended","場次已結束。","The event has already ended.")]
 			},
 			{
 				id: "unregistersession",method: "POST",path: "/unregistersession/{sessionid}",title: { z: "取消報名",e: "Unregister" },
 				desc: { z: "玩家取消自己的報名。",e: "A player cancels their own registration." },
 				auth: AUTHTOKEN,params: [pathparam("sessionid","場次 id。","Session id.",101)],
-				response: dataok(),errors: [ETOKEN,ERR("404","ERROR_registration_not_found","找不到報名。","Registration not found."),EPERM]
+				response: dataok(),errors: [ETOKEN,ERR("404","ERROR_registration_not_found","找不到報名。","Registration not found."),ERR("404","ERROR_session_not_found","找不到場次。","Session not found."),EPERM]
 			},
 			{
 				id: "getsessionregistrationlist",method: "GET",path: "/getsessionregistrationlist/{sessionid}",title: { z: "場次報名名單",e: "Session registration list" },
 				desc: { z: "主辦方查看場次所有報名，含玩家資訊與財務。",e: "Organizer view of all registrations with player info and finances." },
-				auth: AUTHOWNER,params: [pathparam("sessionid","場次 id。","Session id.",101)],
+				auth: AUTHFLOOR,params: [pathparam("sessionid","場次 id。","Session id.",101)],
 				response: [R("data","object","名單與統計。","List and stats.",[
 					R("stats","object","彙總統計。","Aggregated stats.",[SUB("registered","int","報名人數。","Registered count."),SUB("confirmed","int","報到人數。","Confirmed count."),SUB("advanced","int","晉級人數。","Advanced count."),SUB("total","int","總人數。","Total count."),SUB("totalbuyin","int","總買入。","Total buy-in."),SUB("totalprize","int","總獎金。","Total prize.")]),
 					R("tables","object[]","牌桌列表。","Tables.",[SUB("id","int","牌桌 id。","Table id."),SUB("no","int","桌號。","Table number."),SUB("name","string","桌名。","Table name."),SUB("lockedseatlist","int[]","鎖定座位號。","Locked seat numbers.")]),
@@ -1456,15 +1522,15 @@ const APICATEGORIES=[
 			{
 				id: "registersessionplayer",method: "POST",path: "/registersessionplayer/{sessionid}",title: { z: "代為報名／重新入場",e: "Register or re-enter a player" },
 				desc: { z: "主辦方或場次工作人員手動將指定玩家加入場次（略過待確認）。玩家重新入場時，note 會更新為本次 buy-in 備註；未提供或空白時清除舊備註。",e: "The organizer or session staff manually adds a player to the session (skipping pending confirmation). On re-entry, note is replaced with the note for this buy-in; an omitted or blank value clears the previous note." },
-				auth: AUTHOWNERSTAFF,
+				auth: AUTHFLOOR,
 				params: [pathparam("sessionid","場次 id。","Session id.",101),P("playerid","string",true,"玩家 playerid。","The player's playerid.",{ ex: "P-10293" }),P("note","string",false,"本次 buy-in 備註。重新入場時覆蓋前次備註；留空會清除。","Note for this buy-in. Re-entry replaces the previous note; blank clears it.",{ ex: "現金已收" })],
 				response: [R("data.id","int","新建立的報名 id。","The new registration id.",null)],
-				errors: [ETOKEN,ERR("400","ERROR_already_registered / ERROR_staff_cannot_register","已報名或不可報名。","Already registered, or cannot register."),EPERM]
+				errors: [ETOKEN,ERR("400","ERROR_already_registered / ERROR_staff_cannot_register","已報名或不可報名。","Already registered, or cannot register."),ERR("404","ERROR_session_not_found","找不到場次。","Session not found."),ERR("400","ERROR_session_not_open_for_registration","場次未開放報名。","The event is not open for registration."),ERR("400","ERROR_cannot_register_own_session","不能報名自己主辦的場次。","You cannot register for your own event."),EPERM]
 			},
 			{
 				id: "advancesessionplayer",method: "PUT",path: "/advancesessionplayer/{sessionplayerid}",title: { z: "晉級玩家",e: "Advance player" },
 				desc: { z: "將玩家晉級到關聯的目標場次並帶入籌碼。",e: "Advance a player to a linked target session, carrying chips." },
-				auth: AUTHOWNERSTAFF,
+				auth: AUTHFLOOR,
 				params: [pathparam("sessionplayerid","報名 id。","Registration id.",88),P("advancechip","int",false,"帶入的籌碼數。","Chips to carry over.",{ ex: 50000 })],
 				response: [R("data","object","晉級結果。","Advance result.",[
 					R("target","object","目標場次。","Target session.",relationsessionfields()),
@@ -1472,24 +1538,24 @@ const APICATEGORIES=[
 					SUB("advancecount","int","晉級人數。","Advance count."),
 					SUB("bestchip","int","最高籌碼。","Best chip.")
 				])],
-				errors: [ETOKEN,ERR("404","ERROR_registration_not_found / ERROR_session_relation_not_found","找不到報名或關聯場次。","Registration or linked session not found."),EPERM]
+				errors: [ETOKEN,ERR("404","ERROR_registration_not_found / ERROR_session_relation_not_found","找不到報名或關聯場次。","Registration or linked session not found."),ERR("404","ERROR_session_not_found","找不到場次。","Session not found."),EPERM]
 			},
 			{
 				id: "confirmsessionplayer",method: "PUT",path: "/confirmsessionplayer/{sessionplayerid}",title: { z: "確認報到",e: "Confirm check-in" },
 				desc: { z: "主辦方確認玩家報到。",e: "Organizer confirms a player's check-in." },
-				auth: AUTHOWNERSTAFF,params: [pathparam("sessionplayerid","報名 id。","Registration id.",88)],
-				response: dataok(),errors: [ETOKEN,ERR("404","ERROR_registration_not_found","找不到報名。","Registration not found."),EPERM]
+				auth: AUTHFLOOR,params: [pathparam("sessionplayerid","報名 id。","Registration id.",88)],
+				response: dataok(),errors: [ETOKEN,ERR("404","ERROR_registration_not_found","找不到報名。","Registration not found."),ERR("404","ERROR_session_not_found","找不到場次。","Session not found."),EPERM]
 			},
 			{
 				id: "cancelsessionplayer",method: "PUT",path: "/cancelsessionplayer/{sessionplayerid}",title: { z: "取消報名（主辦）",e: "Cancel registration (organizer)" },
 				desc: { z: "主辦方取消一筆報名（未到場），以軟刪除方式處理（保留 deletetime 記錄）。已入座或已淘汰的報名無法取消（回 403）。",e: "Organizer cancels a registration (no-show); handled as a soft delete (deletetime is recorded). Seated or eliminated registrations cannot be cancelled (403)." },
-				auth: AUTHOWNERSTAFF,params: [pathparam("sessionplayerid","報名 id。","Registration id.",88)],
-				response: dataok(),errors: [ETOKEN,ERR("404","ERROR_registration_not_found","找不到報名。","Registration not found."),EPERM]
+				auth: AUTHFLOOR,params: [pathparam("sessionplayerid","報名 id。","Registration id.",88)],
+				response: dataok(),errors: [ETOKEN,ERR("404","ERROR_registration_not_found","找不到報名。","Registration not found."),ERR("404","ERROR_session_not_found","找不到場次。","Session not found."),EPERM]
 			},
 			{
 				id: "rebuysessionplayer",method: "PUT",path: "/rebuysessionplayer/{sessionplayerid}",title: { z: "重買",e: "Rebuy" },
 				desc: { z: "主辦方為玩家登記一次 rebuy：重買次數 +1、配發新入場序號，費用由財務欄位自動累加。需場次已開啟 rebuy 功能，且玩家狀態須為 confirmed。",e: "Organizer records one rebuy for a player: rebuy count +1, a new entry serial number is assigned, and the fee is added to the finance total automatically. Requires the session to have rebuy enabled and the player's status to be confirmed." },
-				auth: AUTHOWNERSTAFF,params: [pathparam("sessionplayerid","報名 id。","Registration id.",88)],
+				auth: AUTHFLOOR,params: [pathparam("sessionplayerid","報名 id。","Registration id.",88)],
 				response: [
 					R("data.id","int","報名 id。","Registration id.",null),
 					R("data.rebuy","bool","恆為 true。","Always true.",null)
@@ -1539,18 +1605,18 @@ const APICATEGORIES=[
                 "id": "editsessionplayernote","method": "PUT","path": "/editsessionplayernote/{sessionplayerid}",
                 "title": { "z": "編輯報名備註","e": "Edit registration note" },
                 "desc": { "z": "僅更新該筆報名備註；空字串清除。","e": "Update only this registration's note; an empty string clears it." },
-                "auth": AUTHOWNERSTAFF,
+                "auth": AUTHFLOOR,
                 "params": [
                     pathparam("sessionplayerid","報名 id。","Registration id.",88),
                     P("note","string",true,"備註，空字串清除。","Note; an empty string clears it.",{ "ex": "現場備註" })
                 ],
                 "response": [R("data","string","成功時為空字串。","Empty string on success.","")],
-                "errors": [ETOKEN,EPERM,ERR("400","ERROR_request_data_type_error","備註必須為字串。","Note must be a string.")]
+                "errors": [ETOKEN,EPERM,ERR("404","ERROR_registration_not_found / ERROR_session_not_found","找不到報名或場次。","Registration or session not found."),ERR("400","ERROR_request_data_type_error","備註必須為字串。","Note must be a string.")]
             },
 			{
 				id: "editsessionplayerfinance",method: "PUT",path: "/editsessionplayerfinance/{sessionplayerid}",title: { z: "編輯玩家財務",e: "Edit player finance" },
 				desc: { z: "更新玩家的買入、重買、獎金與付款方式等財務資訊。",e: "Update a player's buy-in, rebuy, prize and payment information." },
-				auth: AUTHOWNERSTAFF,
+				auth: AUTHFLOOR,
 				params: [
 					pathparam("sessionplayerid","報名 id。","Registration id.",88),
 					P("buyin","int",false,"買入金額。","Buy-in amount.",{ ex: 1000 }),
@@ -1565,25 +1631,27 @@ const APICATEGORIES=[
 					P("paymenttype","string",false,"付款方式。","Payment type.",{ ex: "cash" })
 				],
 				response: [R("data.warnings","string[]","如 WARNING_rebuycount_exceeded。","e.g. WARNING_rebuycount_exceeded.",null)],
-				errors: [ETOKEN,ERR("404","ERROR_registration_not_found","找不到報名。","Registration not found."),EREQ,EPERM]
+				errors: [ETOKEN,ERR("404","ERROR_registration_not_found","找不到報名。","Registration not found."),EREQ,ERR("404","ERROR_session_not_found","找不到場次。","Session not found."),EPERM]
 			},
 			{
 				id: "editsessionplayerseat",method: "PUT",path: "/editsessionplayerseat/{sessionplayerid}",title: { z: "指定座位",e: "Assign seat" },
 				desc: { z: "指派或更新玩家的牌桌與座位；不可指定鎖定座位。",e: "Assign or update a player's table and seat; locked seats cannot be assigned." },
-				auth: AUTHOWNERSTAFF,
+				auth: AUTHFLOOR,
 				params: [
 					pathparam("sessionplayerid","報名 id。","Registration id.",88),
 					P("tableid","int",false,"牌桌 id。","Table id.",{ ex: 55 }),
 					P("seatno","int",false,"座位號。","Seat number.",{ ex: 1 }),
 					P("startchip","int",false,"起始籌碼。","Starting chips.",{ ex: 30000 }),
-					P("paymenttype","string",false,"付款方式。","Payment type.",{ ex: "cash" })
+					P("paymenttype","string",false,"付款方式：cash / ticket。","Payment type: cash / ticket.",{ ex: "cash" }),
+					P("prizeoverride","int",false,"獎金覆寫值；未帶時保留。","Prize override; kept when omitted.",{ ex: 0 }),
+					P("ticketvalue","int",false,"票券價值；未帶時保留。","Ticket value; kept when omitted.",{ ex: 0 })
 				],
-				response: dataok(),errors: [ETOKEN,ERR("404","ERROR_registration_not_found / ERROR_table_not_found","找不到報名或牌桌。","Registration or table not found."),ERR("400","ERROR_player_eliminated / ERROR_already_registered","玩家已淘汰或座位衝突。","Player eliminated, or seat conflict."),ERR("409","ERROR_seat_locked","座位已鎖定。","The seat is locked."),EPERM]
+				response: dataok(),errors: [ETOKEN,ERR("404","ERROR_registration_not_found / ERROR_table_not_found","找不到報名或牌桌。","Registration or table not found."),ERR("400","ERROR_player_eliminated / ERROR_already_registered","玩家已淘汰或座位衝突。","Player eliminated, or seat conflict."),ERR("409","ERROR_seat_locked","座位已鎖定。","The seat is locked."),ERR("404","ERROR_session_not_found","找不到場次。","Session not found."),EPERM]
 			},
 			{
 				id: "randomizesessionplayerseats",method: "PUT",path: "/randomizesessionplayerseats/{sessionid}",title: { z: "隨機排座",e: "Randomize seats" },
 				desc: { z: "為玩家隨機分配座位（單桌、平衡或指定）；所有模式都會排除鎖定座位。",e: "Randomly assign seats (single-table, balanced or selected); every mode excludes locked seats." },
-				auth: AUTHOWNERSTAFF,
+				auth: AUTHFLOOR,
 				params: [
 					pathparam("sessionid","場次 id。","Session id.",101),
 					P("tableid","int",false,"單桌模式的牌桌 id。","Table id for single-table mode.",{ ex: 55 }),
@@ -1592,7 +1660,14 @@ const APICATEGORIES=[
 					P("mode","string",false,"排座模式：unseated / selected / balanced。","Seating mode: unseated / selected / balanced.",{ ex: "balanced" }),
 					P("startchip","int",false,"起始籌碼。","Starting chips.",{ ex: 30000 })
 				],
-				response: dataok(),errors: [ETOKEN,ERR("404","ERROR_session_not_found / ERROR_table_not_found","找不到場次或牌桌。","Session or table not found."),EREQ,EPERM]
+				response: dataok(),errors: [ETOKEN,ERR("404","ERROR_session_not_found / ERROR_table_not_found","找不到場次或牌桌。","Session or table not found."),EREQ,ERR("400","ERROR_table_closed","目標牌桌已關閉。","The target table is closed."),EPERM]
+			},
+			{
+				id: "applysessionplayericm",method: "PUT",path: "/applysessionplayericm/{sessionid}",title: { z: "套用 ICM 分配獎金",e: "Apply ICM payouts" },
+				desc: { z: "依在場玩家的目前籌碼與獎金設定計算 ICM，並寫入每位玩家的獎金覆寫值。18 人以內為精確計算，超過為近似值。",e: "Compute ICM from the remaining players' chips and the prize setup, then write each player's prize override. Exact up to 18 players, approximate above that." },
+				auth: AUTHFLOOR,params: [pathparam("sessionid","場次 id。","Session id.",101)],
+				response: [R("data.count","int","更新的玩家數。","Number of players updated.",null)],
+				errors: [ETOKEN,ERR("404","ERROR_session_not_found","找不到場次。","Session not found."),ERR("400","ERROR_icm_no_player","沒有在場玩家。","No active players."),ERR("400","ERROR_icm_chip_missing","有在場玩家缺少籌碼數。","An active player has no chip count."),ERR("400","ERROR_icm_no_prize","沒有可分配的獎金。","No prize to allocate."),EPERM]
 			}
 		]
 	},
@@ -1653,7 +1728,7 @@ const APICATEGORIES=[
 				auth: AUTHOWNER,
 				params: [pathparam("sessionid","場次 id。","Session id.",101),P("playerid","string",true,"受邀者 playerid。","Invitee's playerid.",{ ex: "P-10293" }),P("role","string",true,"dealer / floor / assistant。","dealer / floor / assistant.",{ ex: "dealer" })],
 				response: [R("data","object","受邀者資訊。","Invitee info.",[SUB("staffname","string","員工名稱。","Staff name."),SUB("staffplayerid","string","員工玩家代碼。","Staff player code.")])],
-				errors: [ETOKEN,ERR("404","ERROR_session_not_found","找不到場次。","Session not found."),ERR("400","ERROR_staff_already_invited","已邀請。","Already invited."),EREQ,EPERM]
+				errors: [ETOKEN,ERR("404","ERROR_session_not_found","找不到場次。","Session not found."),ERR("400","ERROR_staff_already_invited","已邀請。","Already invited."),EREQ,ERR("400","ERROR_staff_self_invite","不能邀請自己。","You cannot invite yourself."),ERR("400","ERROR_staff_role_mismatch","帳號類型與要指派的角色不符。","The account type does not match the role."),EPERM]
 			},
 			{
 				id: "deletesessionstaff",method: "DELETE",path: "/deletesessionstaff/{sessionstaffid}",title: { z: "移除場次工作人員",e: "Remove session staff" },
@@ -1672,7 +1747,7 @@ const APICATEGORIES=[
 					SUB("sessionid","int","第一段的場次歸屬，可能是 null（還沒上桌）。","Session of the first segment; may be null."),
 					SUB("startsource","string","誰按的：self / owner / assistant / admin。","Who pressed it: self / owner / assistant / admin.")
 				])],
-				errors: [ETOKEN,ERR("409","ERROR_staff_already_clockedin","已經有一個班沒下班。","There is already an open shift."),ERR("400","ERROR_location_required","本人打卡沒有帶位置。","No location sent."),ERR("403","ERROR_punch_out_of_range","不在打卡範圍內。","Outside the punch area."),ERR("409","ERROR_punch_range_unset","協會還沒設定範圍。","No punch area set."),ERR("409","ERROR_punch_club_required","範圍重疊，要指定 clubid。","Areas overlap; send clubid."),EPERM]
+				errors: [ETOKEN,ERR("409","ERROR_staff_already_clockedin","已經有一個班沒下班。","There is already an open shift."),ERR("400","ERROR_location_required","本人打卡沒有帶位置。","No location sent."),ERR("403","ERROR_punch_out_of_range","不在打卡範圍內。","Outside the punch area."),ERR("409","ERROR_punch_range_unset","協會還沒設定範圍。","No punch area set."),ERR("409","ERROR_punch_club_required","範圍重疊，要指定 clubid。","Areas overlap; send clubid."),ERR("403","ERROR_staff_unemployed","沒有受僱於這個協會的主辦者。","Not hired by this club's organizer."),EPERM]
 			},
 			{
 				id: "breakstaffshift",method: "POST",path: "/breakstaffshift",title: { z: "休息卡",e: "Start break" },
@@ -1724,7 +1799,7 @@ const APICATEGORIES=[
 			{
 				id: "assignstafftable",method: "POST",path: "/assignstafftable/{tableid}",title: { z: "員工上桌",e: "Assign staff to table" },
 				desc: { z: "把員工指派到某一張牌桌值班，**只有助理以上可以操作**，對方必須已上班且不在休息中。原本在別桌的會在同一個交易裡先下桌再上新桌（換桌）。一個人同時只能在一張桌，由資料庫唯一索引擋死；但**一桌同角色可以並存**（交接時新舊發牌員短暫重疊），偵測到重疊時不擋，改在回應帶 warningcode 由前端確認。角色一律取自聘用關係，不從 body 取。",e: "Assign a staff member to a table. Assistant or higher only, and the person must be on shift and not on break. If they are already at another table, the old assignment is closed and the new one opened in the same transaction. A person can only be at one table at a time, enforced by a unique index; however two people may share the same role on one table (handover), in which case the request still succeeds and returns a warningcode for the client to confirm. The role always comes from the employment record, never from the body." },
-				auth: AUTHOWNERSTAFF,
+				auth: AUTHASSISTANT,
 				params: [pathparam("tableid","牌桌 id。","Table id.",7),P("staffuserid","int",true,"目標員工 user id。","Target staff user id.",{ ex: 42 }),P("replaceed","boolean",false,"true 時把該桌同角色的舊值班段關掉（真正換人）。","When true, close the existing same-role assignment on that table.",{ ex: false })],
 				response: [R("data","object","上桌結果。","Assignment result.",[
 					SUB("tableid","int","牌桌 id。","Table id."),
@@ -1735,18 +1810,18 @@ const APICATEGORIES=[
 					SUB("warningcode","string","tablestaffoverlap 代表同角色並存；空字串代表沒有警告。","tablestaffoverlap means a same-role overlap; empty string means no warning."),
 					SUB("occupiedname","string","並存時對方的名字。","The other person's name when overlapping.")
 				])],
-				errors: [ETOKEN,ERR("404","ERROR_table_not_found / ERROR_session_not_found","找不到牌桌或場次。","Table or session not found."),ERR("404","ERROR_staff_not_found","此人不是該場次的有效員工。","Not an active staff member of this session."),ERR("409","ERROR_staff_already_ontable","已經在這張桌了。","Already assigned to this table."),ERR("400","ERROR_staff_not_clockedin","還沒上班。","Not clocked in."),ERR("409","ERROR_staff_onbreak","正在休息。","On break."),ERR("403","ERROR_role_required","角色不足；detail 會附需要的角色、你的角色與可聯絡的人。","Role too low; detail lists the needed role, your role and who to contact.")]
+				errors: [ETOKEN,ERR("404","ERROR_table_not_found / ERROR_session_not_found","找不到牌桌或場次。","Table or session not found."),ERR("404","ERROR_staff_not_found","此人不是該場次的有效員工。","Not an active staff member of this session."),ERR("409","ERROR_staff_already_ontable","已經在這張桌了。","Already assigned to this table."),ERR("400","ERROR_staff_not_clockedin","還沒上班。","Not clocked in."),ERR("409","ERROR_staff_onbreak","正在休息。","On break."),ERR("403","ERROR_role_required","角色不足；detail 會附需要的角色、你的角色與可聯絡的人。","Role too low; detail lists the needed role, your role and who to contact."),ERR("400","ERROR_table_closed","目標牌桌已關閉。","The target table is closed.")]
 			},
 			{
 				id: "releasestafftable",method: "POST",path: "/releasestafftable/{tablestaffid}",title: { z: "員工下桌",e: "Release staff from table" },
 				desc: { z: "結束一段值班，只有助理以上可以操作。**不影響工時** —— 離桌不等於下班（可能只是去休息或支援別的事）。要結束工時請打下班卡。",e: "End a table assignment (assistant or higher). This does not touch the work log — leaving a table is not the same as ending a shift. Use clock-out to end the shift." },
-				auth: AUTHOWNERSTAFF,params: [pathparam("tablestaffid","值班段 id。","Table-assignment id.",12)],
+				auth: AUTHASSISTANT,params: [pathparam("tablestaffid","值班段 id。","Table-assignment id.",12)],
 				response: [R("data","object","下桌結果。","Release result.",[
 					SUB("tablestaffid","int","值班段 id。","Table-assignment id."),
 					SUB("staffuserid","int","員工 user id。","Staff user id."),
 					SUB("endsource","string","誰按的。","Who pressed it.")
 				])],
-				errors: [ETOKEN,ERR("404","ERROR_tablestaff_not_found","找不到未結束的值班段。","No open table assignment found."),EPERM]
+				errors: [ETOKEN,ERR("404","ERROR_tablestaff_not_found","找不到未結束的值班段。","No open table assignment found."),EROLE,EPERM]
 			},
 			{
 				id: "getsessionstaffwork",method: "GET",path: "/getsessionstaffwork/{sessionid}",title: { z: "單場工時明細",e: "Session work detail" },
@@ -1765,7 +1840,7 @@ const APICATEGORIES=[
 				id: "getstaffworkreport",method: "GET",path: "/getstaffworkreport",title: { z: "跨場次工時累計",e: "Staff hours report" },
 				desc: { z: "跨場次的工時與金額累計，後端分頁。日期用**半開區間**（enddate 後端加一天），所以迄日當天的資料會被包含進來。金額**逐段進位後再加總** —— 先加總再進位會少算，因為每一段各自進位到 30 分鐘。",e: "Cross-session hours and amounts with server-side pagination. Dates use a half-open range (the backend adds one day to enddate), so records on the end date are included. Amounts are rounded up per segment and then summed — summing first and rounding once would under-count, because each segment rounds up to its own 30-minute unit." },
 				auth: AUTHTOKEN,
-				params: [P("viewmode","string",false,"owner（我聘用的員工，預設）/ self（我自己的工時）。","owner (staff I hired, default) / self (my own hours).",{ ex: "owner" }),P("groupby","string",false,"staff / session / log。","staff / session / log.",{ ex: "staff" }),P("startdate","string",false,"YYYY-MM-DD。","YYYY-MM-DD.",{ ex: "2026-08-01" }),P("enddate","string",false,"YYYY-MM-DD，**含當天**。","YYYY-MM-DD, inclusive.",{ ex: "2026-08-31" }),P("staffuserid","int",false,"只看某位員工。","Filter to one staff member.",{ ex: 42 }),P("sessionid","int",false,"只看某場次。","Filter to one session.",{ ex: 101 }),P("page","int",false,"頁碼，預設 1。","Page number, default 1.",{ ex: 1 }),P("limit","int",false,"每頁筆數，預設 20。","Rows per page, default 20.",{ ex: 20 })],
+				params: [P("viewmode","string",false,"owner（我聘用的員工，預設）/ self（我自己的工時）。","owner (staff I hired, default) / self (my own hours).",{ ex: "owner" }),P("groupby","string",false,"staff / session / log。","staff / session / log.",{ ex: "staff" }),P("startdate","string",false,"YYYY-MM-DD。","YYYY-MM-DD.",{ ex: "2026-08-01" }),P("enddate","string",false,"YYYY-MM-DD，**含當天**。","YYYY-MM-DD, inclusive.",{ ex: "2026-08-31" }),P("staffuserid","int",false,"只看某位員工。","Filter to one staff member.",{ ex: 42 }),P("sessionid","int",false,"只看某場次。","Filter to one session.",{ ex: 101 }),P("page","int",false,"頁碼，預設 1。","Page number, default 1.",{ ex: 1 }),P("limit","int",false,"每頁筆數，預設 20。","Rows per page, default 20.",{ ex: 20 }),P("order","string",false,"排序欄位：starttime / staffname / actualminute / amount；其他值忽略，預設新的在前。","Sort column: starttime / staffname / actualminute / amount; other values are ignored, newest first by default.",{ ex: "starttime" }),P("direction","string",false,"desc 為降冪，其餘為升冪。","desc for descending, anything else ascending.",{ ex: "desc" })],
 				response: [R("data","object","累計結果。","Report result.",[
 					SUB("list","object[]","依 groupby 決定欄位；分組時含 logcount / openedcount / actualminute / amount / firsttime / lasttime。","Columns depend on groupby; grouped rows include logcount / openedcount / actualminute / amount / firsttime / lasttime."),
 					SUB("groupby","string","實際採用的分組方式。","The grouping actually applied."),
@@ -1876,21 +1951,21 @@ const APICATEGORIES=[
 				desc: { z: "裁判以上。同一場停用過的桌會重新開放原本那一張；場次已有同桌號且未關聯的牌桌會直接關聯，不另開新桌。",e: "Floor or higher. A table disabled earlier in the same session is reopened; an open, unlinked table with the same number is linked instead of creating a new one." },
 				auth: AUTHTOKEN,params: [pathparam("sessionid","場次 id。","Session id.",101),P("clubtableidlist","int[]",true,"協會牌桌 id 清單。","Club table ids.",{ ex: [12, 13] })],
 				response: dataok(),
-				errors: [ETOKEN,ERR("404","ERROR_session_not_found","找不到場次。","Session not found."),ERR("404","ERROR_club_table_not_found","找不到協會牌桌。","Club table not found."),ERR("403","ERROR_role_required","角色不足；detail 會附需要的角色、你的角色與可聯絡的人。","Role too low; detail lists the needed role, your role and who to contact."),ERR("409","ERROR_club_table_used","使用中的協會牌桌不能修改；detail.sessionname 是哪一場。","The club table is in use; detail.sessionname names the session."),ERR("409","ERROR_club_table_disabled","協會牌桌已停用。","The club table is disabled.")]
+				errors: [ETOKEN,ERR("404","ERROR_session_not_found","找不到場次。","Session not found."),ERR("404","ERROR_club_table_not_found","找不到協會牌桌。","Club table not found."),ERR("403","ERROR_role_required","角色不足；detail 會附需要的角色、你的角色與可聯絡的人。","Role too low; detail lists the needed role, your role and who to contact."),ERR("409","ERROR_club_table_used","使用中的協會牌桌不能修改；detail.sessionname 是哪一場。","The club table is in use; detail.sessionname names the session."),ERR("409","ERROR_club_table_disabled","協會牌桌已停用。","The club table is disabled."),ERR("409","ERROR_club_table_duplicate","場次已有相同桌號。","The session already has that table number.")]
 			},
 			{
 				id: "lockseat",method: "PUT",path: "/lockseat/{tableid}",title: { z: "鎖定或解除座位",e: "Lock or unlock a seat" },
 				desc: { z: "裁判以上。鎖定的座位不會排入玩家。",e: "Floor or higher. Locked seats are never filled." },
 				auth: AUTHTOKEN,params: [pathparam("tableid","牌桌 id。","Table id.",55),P("seatno","int",true,"座位號。","Seat number.",{ ex: 8 }),P("locked","bool",true,"true 鎖定、false 解除。","true locks, false unlocks.",{ ex: true })],
 				response: dataok(),
-				errors: [ETOKEN,ERR("404","ERROR_table_not_found","找不到牌桌。","Table not found."),ERR("403","ERROR_role_required","角色不足；detail 會附需要的角色、你的角色與可聯絡的人。","Role too low; detail lists the needed role, your role and who to contact."),ERR("409","ERROR_seat_occupied_lock","座位上有玩家。","The seat is occupied.")]
+				errors: [ETOKEN,ERR("404","ERROR_table_not_found","找不到牌桌。","Table not found."),ERR("403","ERROR_role_required","角色不足；detail 會附需要的角色、你的角色與可聯絡的人。","Role too low; detail lists the needed role, your role and who to contact."),ERR("409","ERROR_seat_occupied_lock","座位上有玩家。","The seat is occupied."),ERR("404","ERROR_session_not_found","找不到場次。","Session not found.")]
 			},
 			{
 				id: "returntableplayer",method: "POST",path: "/returntableplayer/{tableid}",title: { z: "放回已淘汰的玩家",e: "Return an eliminated player" },
 				desc: { z: "裁判以上。restore 復原淘汰，不收費、籌碼不變；reentry 再入場，依場次設定收費並計入獎池。",e: "Floor or higher. restore undoes the elimination at no cost; reentry charges per the session settings and counts toward the prize pool." },
 				auth: AUTHTOKEN,params: [pathparam("tableid","牌桌 id。","Table id.",55),P("sessionplayerid","int",false,"報名 id。","Registration id.",{ ex: 88 }),P("name","string",false,"沒有報名 id 時用名稱。","Name when there is no registration id.",{ ex: "Kevin" }),P("seatno","int",true,"座位號。","Seat number.",{ ex: 5 }),P("action","string",true,"restore / reentry。","restore / reentry.",{ ex: "restore" })],
 				response: dataok(),
-				errors: [ETOKEN,ERR("404","ERROR_table_not_found","找不到牌桌。","Table not found."),ERR("403","ERROR_role_required","角色不足；detail 會附需要的角色、你的角色與可聯絡的人。","Role too low; detail lists the needed role, your role and who to contact."),ERR("409","ERROR_player_not_eliminated","玩家不在已淘汰名單。","The player is not eliminated."),ERR("409","ERROR_reentry_unavailable","已截止或次數用完。","Closed or used up."),ERR("409","ERROR_seat_locked","座位已鎖定。","The seat is locked.")]
+				errors: [ETOKEN,ERR("404","ERROR_table_not_found","找不到牌桌。","Table not found."),ERR("403","ERROR_role_required","角色不足；detail 會附需要的角色、你的角色與可聯絡的人。","Role too low; detail lists the needed role, your role and who to contact."),ERR("409","ERROR_player_not_eliminated","玩家不在已淘汰名單。","The player is not eliminated."),ERR("409","ERROR_reentry_unavailable","已截止或次數用完。","Closed or used up."),ERR("409","ERROR_seat_locked","座位已鎖定。","The seat is locked."),ERR("404","ERROR_session_not_found","找不到場次。","Session not found."),ERR("400","ERROR_table_closed","目標牌桌已關閉。","The target table is closed."),ERR("409","ERROR_already_registered","座位已有人，或玩家已在場上。","The seat is taken, or the player is already seated.")]
 			},
 			{
 				id: "editclubsetting",method: "PUT",path: "/editclubsetting/{clubid}",title: { z: "修改協會設定",e: "Edit club settings" },
@@ -1932,7 +2007,7 @@ const APICATEGORIES=[
 					SUB("role","string","assistant / owner。","assistant / owner."),
 					SUB("name","string","名稱。","Name.")
 				])],
-				errors: [ETOKEN,ERR("429","ERROR_request_duplicate","剛剛已通知過。","Already notified.")]
+				errors: [ETOKEN,ERR("429","ERROR_request_duplicate","剛剛已通知過。","Already notified."),ERR("404","ERROR_club_not_found","找不到協會。","Club not found."),ERR("404","ERROR_table_not_found","找不到牌桌。","Table not found."),ERR("404","ERROR_tablestaff_not_found","目前不在任何牌桌上。","Not currently at a table."),ERR("404","ERROR_staff_not_found","找不到這位人員。","Staff member not found."),ERR("400","ERROR_staff_not_clockedin","對方目前沒有上班。","The staff member is not clocked in."),ERR("403","ERROR_staff_unemployed","沒有受僱於這個協會的主辦者。","Not hired by this club's organizer.")]
 			}
 		]
 	},
@@ -1956,7 +2031,7 @@ const APICATEGORIES=[
 			{
 				id: "savetimer",method: "PUT",path: "/savetimer/{sessionid}",title: { z: "儲存計時器",e: "Save timer" },
 				desc: { z: "更新計時器設定與運行狀態（盲注表、獎金、玩家）。若寫入內容會改到結構欄位（schedule / payouts / config 相關欄位），需具備結構權限：擁有者、管理員或 floor / assistant（不看 client 傳的 action）。並發寫入衝突（版本不符重試失敗）會回 ERROR_timer_save_conflict。",e: "Update timer settings and run state (blind table, prizes, players). Writes touching structural fields (schedule / payouts / config-related fields) require structure permission: the owner, admins, or floor / assistant staff (regardless of the client-sent action). A concurrent-write conflict (version-retry exhausted) returns ERROR_timer_save_conflict." },
-				auth: AUTHOWNER,
+				auth: AUTHFLOOR,
 				params: [pathparam("sessionid","場次 id。","Session id.",101),P("state","object",true,"完整計時器狀態。","The full timer state.",{ ex: { running: false,currentlevel: 1,blindstructures: [] } }),P("action","string",false,"toggle / item-change / reset / struct-edit。","toggle / item-change / reset / struct-edit.",{ ex: "toggle" })],
 				response: [R("data","object","更新後的計時器狀態。","The updated timer state.",timerstatefields())],
 				errors: [ETOKEN,ERR("404","ERROR_session_not_found","找不到場次。","Session not found."),ERR("400","ERROR_request_data_not_found","缺少 state。","Missing state."),ERR("400","ERROR_timer_save_conflict","並發寫入衝突，請重新載入後再儲存。","Concurrent write conflict; reload and save again."),EPERM]
@@ -1976,10 +2051,17 @@ const APICATEGORIES=[
 			{
 				id: "edittimerplayer",method: "PUT",path: "/edittimerplayer/{sessionid}/{timerplayerid}",title: { z: "淘汰／復活玩家",e: "Eliminate / restore player" },
 				desc: { z: "在計時器中淘汰或復活一名玩家。",e: "Eliminate or restore a player in the timer." },
-				auth: AUTHOWNER,
-				params: [pathparam("sessionid","場次 id。","Session id.",101),pathparam("timerplayerid","計時器玩家 id。","Timer player id.",2),P("action","string",true,"eliminate / restore。","eliminate / restore.",{ ex: "eliminate" })],
+				auth: AUTHFLOOR,
+				params: [pathparam("sessionid","場次 id。","Session id.",101),pathparam("timerplayerid","計時器玩家 id。","Timer player id.",2),P("action","string",true,"eliminate 淘汰 / restore 復原 / place 修改名次。","eliminate / restore / place (change the placement).",{ ex: "eliminate" }),P("place","int",false,"action 為 place 時的名次；留空會清除名次。","Placement when action is place; empty clears it.",{ ex: 3 })],
 				response: [R("data","object","更新後的計時器狀態。","The updated timer state.",timerstatefields())],
-				errors: [ETOKEN,ERR("404","ERROR_timer_player_not_found","找不到玩家。","Player not found."),ERR("400","ERROR_request_data_not_found","缺少 action。","Missing action."),EPERM]
+				errors: [ETOKEN,ERR("404","ERROR_timer_player_not_found","找不到玩家。","Player not found."),ERR("400","ERROR_request_data_not_found","缺少 action。","Missing action."),ERR("404","ERROR_session_not_found","找不到場次。","Session not found."),EPERM]
+			},
+			{
+				id: "updatetimerplaces",method: "PUT",path: "/updatetimerplaces/{sessionid}",title: { z: "重算名次",e: "Recalculate placements" },
+				desc: { z: "依淘汰順序重算所有已淘汰玩家的名次，會覆蓋手動修改的名次。未連結帳號的場次不做變更。",e: "Recalculate placements for all eliminated players by elimination order, overwriting manual changes. Sessions without linked accounts are left unchanged." },
+				auth: AUTHFLOOR,params: [pathparam("sessionid","場次 id。","Session id.",101)],
+				response: [R("data","object","更新後的計時器狀態。","The updated timer state.",timerstatefields())],
+				errors: [ETOKEN,ERR("404","ERROR_session_not_found","找不到場次。","Session not found."),EPERM]
 			},
 			{
 				id: "parsestructure",method: "POST",path: "/parsestructure",title: { z: "解析賽事結構",e: "Parse tournament structure" },
@@ -2003,7 +2085,7 @@ const APICATEGORIES=[
 					R("data.aiavailable","bool","後端是否已設定 AI 金鑰。","Whether the backend has an AI key configured.",null),
 					R("data.startingStack / buyin / startTime / regCloseLevel / regCloseEndTime","mixed","mode=session 時另回傳的場次 metadata。","Extra session metadata returned when mode=session.",null)
 				],
-				errors: [ETOKEN,ERR("400","ERROR_request_data_not_found","request body 非合法 JSON，或 text／image 皆缺、圖片格式或大小不符。","Request body is not valid JSON, or both text and image are missing, or the image type/size is invalid.")]
+				errors: [ETOKEN,ERR("400","ERROR_request_data_not_found","request body 非合法 JSON，或 text／image 皆缺、圖片格式或大小不符。","Request body is not valid JSON, or both text and image are missing, or the image type/size is invalid."),ERR("429","ERROR_too_many_requests","呼叫太頻繁，請稍後再試。","Too many requests. Try again later.")]
 			}
 		]
 	},
@@ -2015,7 +2097,7 @@ const APICATEGORIES=[
 			{
 				id: "gethandcontext",method: "GET",path: "/gethandcontext/{tableid}",title: { z: "牌局上下文",e: "Hand context" },
 				desc: { z: "取得記錄手牌所需的完整上下文：座位圖、計時器級別、籌碼、最新手牌與下一個莊家。",e: "Get the full context needed to record a hand: seat map, timer level, chips, latest hand and next dealer." },
-				auth: AUTHTOKEN,params: [pathparam("tableid","牌桌 id。","Table id.",55)],
+				auth: AUTHTOKEN,params: [pathparam("tableid","牌桌 id。","Table id.",55),queryparam("quickcapture","string","帶 1 時回傳私人手牌速記所需的精簡資料。","Send 1 to get the smaller payload used by private quick capture.")],
 				response: [R("data","object","上下文資料。","Context data.",[
 					R("session","object","場次資訊。","Session info.",sessionfields()),
 					R("table","object","牌桌資訊。","Table info.",[SUB("id","int","牌桌 id。","Table id."),SUB("no","int","桌號。","Table number."),SUB("name","string","桌名。","Table name."),SUB("token","string","牌桌 token。","Table token."),SUB("firstdealerplace","int","首莊座位。","First-dealer seat."),SUB("selfseating","int","自家座位。","Own seat.")]),
@@ -2040,14 +2122,14 @@ const APICATEGORIES=[
 			{
 				id: "savetimebank",method: "PUT",path: "/savetimebank/{tableid}",title: { z: "儲存時間銀行",e: "Save time bank" },
 				desc: { z: "更新牌桌的時間銀行狀態。",e: "Update a table's time-bank state." },
-				auth: AUTHOWNER,
+				auth: AUTHRECORD,
 				params: [pathparam("tableid","牌桌 id。","Table id.",55),P("state","object",true,"時間銀行狀態。","Time-bank state.",{ fields: [
 					SUB("enabled","bool","是否啟用。","Whether enabled."),
 					SUB("seatno","int","座位號。","Seat number."),
 					SUB("durationseconds","int","秒數。","Seconds.")
 				],ex: { enabled: true,seatno: 5,durationseconds: 30 } })],
 				response: [R("data","object","時間銀行。","Time bank.",[R("state","object","目前狀態。","Current state.",[SUB("enabled","bool","是否啟用。","Whether enabled."),SUB("seatno","int","座位號。","Seat number."),SUB("durationseconds","int","秒數。","Seconds.")]),R("defaults","object","預設值。","Defaults.",[SUB("durationseconds","int","預設秒數。","Default seconds."),SUB("count","int","可用次數。","Available count.")])])],
-				errors: [ETOKEN,ERR("404","ERROR_table_not_found","找不到牌桌。","Table not found."),EREQ,EPERM]
+				errors: [ETOKEN,ERR("404","ERROR_table_not_found","找不到牌桌。","Table not found."),EREQ,ERR("404","ERROR_session_not_found","找不到場次。","Session not found."),EPERM]
 			},
 			{
 				id: "gethandlist",method: "GET",path: "/gethandlist/{tableid}",title: { z: "牌桌手牌列表",e: "Table hand list" },
@@ -2059,7 +2141,9 @@ const APICATEGORIES=[
 					queryparam("userid","string","依使用者 id 過濾。","Filter by user id."),
 					queryparam("playerid","string","依玩家代碼過濾。","Filter by player code."),
 					queryparam("datefrom","string","起始日期。","Start date."),
-					queryparam("dateto","string","結束日期。","End date.")
+					queryparam("dateto","string","結束日期。","End date."),
+					queryparam("tableid","string","覆寫路徑中的牌桌 id。","Overrides the table id in the path."),
+					queryparam("quickcapture","string","帶 1 時只回傳自己在這張桌的手牌速記，每筆為 { id, createtime, cards, reviewed }，並忽略其他過濾條件。","Send 1 to list only your own quick captures at this table as { id, createtime, cards, reviewed }; other filters are ignored.")
 				],
 				response: [R("data","object[]","手牌陣列。","Array of hands.",[
 					R("seatingdata","object[]","座位資料。","Seating data.",[SUB("seatno","int","座位號。","Seat number."),SUB("name","string","玩家名稱。","Player name."),SUB("chip","int","籌碼量。","Chip amount."),SUB("sessionplayerid","int","報名玩家 id。","Registered player id.")]),
@@ -2088,7 +2172,7 @@ const APICATEGORIES=[
 			{
 				id: "newhand",method: "POST",path: "/newhand/{tableid}",title: { z: "新增手牌",e: "Create hand" },
 				desc: { z: "建立一筆手牌記錄（座位、下注動作、攤牌與贏家）。底池金額由伺服器依各座位的下注累加，不接受用戶端指定。",e: "Create a hand record (seating, betting actions, showdown and winner). Pot amounts are computed server-side from each seat's bets and cannot be set by the client." },
-				auth: AUTHOWNER,
+				auth: AUTHRECORD,
 				params: [
 					pathparam("tableid","牌桌 id。","Table id.",55),
 					P("dealerseat","int",true,"莊家座位。","Dealer seat.",{ ex: 1 }),
@@ -2112,6 +2196,13 @@ const APICATEGORIES=[
 					P("smallblind","int",false,"小盲。","Small blind.",{ ex: 100 }),
 					P("bigblind","int",false,"大盲。","Big blind.",{ ex: 200 }),
 					P("ante","int",false,"前注。","Ante.",{ ex: 200 }),
+					P("bigblindante","int",false,"大盲前注。","Big blind ante.",{ ex: 0 }),
+					P("gametype","string",false,"遊戲類型代碼。","Game type code.",{ ex: "HE" }),
+					P("emptybutton","bool",false,"莊家位是否為空位。","Whether the button seat is empty.",{ ex: false }),
+					P("deadsmallblind","bool",false,"是否為死小盲。","Whether the small blind is dead.",{ ex: false }),
+					P("actionsjson","array",false,"動作精靈的原始步驟，供之後編輯時還原。","Raw steps from the hand wizard, used to restore it when editing.",{ ex: [] }),
+					P("familydata","object",false,"換牌與棄牌類遊戲的額外資料。","Extra data for draw and discard games.",{ ex: {} }),
+					P("quickcapture","object",false,"私人手牌速記：{ clientkey, fieldlist, rivals, rivalnumber, actionlist }，僅限德州撲克。帶此欄位時忽略其他欄位；clientkey 為 UUID，重送同一個不會重複建立。","Private quick capture: { clientkey, fieldlist, rivals, rivalnumber, actionlist }, Hold'em only. Other fields are ignored when present; clientkey is a UUID, so resending the same one does not create a duplicate.",null),
 					P("levelid","int",false,"計時器級別 id。","Timer level id.",{ ex: 3 }),
 					P("ps","string",false,"備註。","Notes.",{ ex: "" }),
 					P("note","string",false,"私人筆記。","Private note.",{ ex: "" }),
@@ -2128,12 +2219,12 @@ const APICATEGORIES=[
 					SUB("card1","string","第一張牌，例如 As。","First card, e.g. As."),
 					SUB("card2","string","第二張牌，例如 Kd。","Second card, e.g. Kd.")
 				],ex: { card1: "As",card2: "Kd" } }),P("note","string",false,"備註。","Notes.",{ ex: "" })],
-				response: dataok(),errors: [ETOKEN,ERR("404","ERROR_hand_not_found","找不到手牌。","Hand not found."),EREQ,EPERM]
+				response: dataok(),errors: [ETOKEN,ERR("404","ERROR_hand_not_found","找不到手牌。","Hand not found."),EREQ,ERR("404","ERROR_session_not_found","找不到場次。","Session not found."),EPERM]
 			},
 			{
 				id: "edithand",method: "PUT",path: "/edithand/{handid}",title: { z: "編輯手牌",e: "Edit hand" },
-				desc: { z: "更新手牌的備註、盲注、牌面與動作。",e: "Update a hand's notes, blinds, board and actions." },
-				auth: AUTHOWNER,
+				desc: { z: "更新手牌的備註、盲注、牌面與動作。該桌最新一手或 quickhand 帶 seatinglist 時會整手重寫，欄位與 /newhand 相同；較舊的手牌只更新下列不影響籌碼的欄位。手牌速記只有建立者能改。",e: "Update a hand's notes, blinds, board and actions. When the table's latest hand, or a quickhand, is sent with seatinglist, the whole hand is rewritten using the same fields as /newhand; older hands only update the fields below, which do not affect chips. Quick captures can only be edited by their creator." },
+				auth: AUTHHANDEDIT,
 				params: [
 					pathparam("handid","手牌 id。","Hand id.",9001),
 					P("quicknetchange","object",false,"quickhand 的座位淨增減對照；讀取與編輯會保留明確的零值。","Seat net-change map for quickhand; reads and edits preserve explicit zero values.",{ ex: { "1": 800,"2": -800,"3": 0 } }),
@@ -2143,19 +2234,56 @@ const APICATEGORIES=[
 					P("smallblind","int",false,"小盲。","Small blind.",{ ex: 100 }),
 					P("bigblind","int",false,"大盲。","Big blind.",{ ex: 200 }),
 					P("ante","int",false,"前注。","Ante.",{ ex: 200 }),
+					P("bigblindante","int",false,"大盲前注。","Big blind ante.",{ ex: 0 }),
+					P("seatinglist","object[]",false,"帶此欄位代表整手重寫，其餘欄位同 /newhand。","Sending this rewrites the whole hand; the other fields are the same as /newhand.",null),
+					P("quickcapture","object",false,"改寫手牌速記內容，格式同 /newhand。","Rewrites a quick capture; same shape as /newhand.",null),
+					P("quickcapturereview","object",false,"手牌速記的復盤 { analysis, range, mental, lesson }，不可與 quickcapture 同時送。","Quick-capture review { analysis, range, mental, lesson }; cannot be sent together with quickcapture.",null),
 					P("levelid","int",false,"計時器級別 id。","Timer level id.",{ ex: 3 }),
 					P("handcard","object",false,"自家底牌 { card1, card2 }。","Own hole cards { card1, card2 }.",{ ex: { card1: "As",card2: "Kd" } }),
 					P("boardcard","object",false,"公共牌 { flop, turn, river }。","Board { flop, turn, river }.",{ ex: { flop: ["Qs","Js","2c"],turn: "",river: "" } }),
 					P("runlist","array",false,"run it twice 以上時各 board 的資料，每筆為 { board, winner, winnerprice }；winner / winnerprice 與最外層同樣以座位號為索引。不傳則視為單一 board，行為與之前完全相同。board 數不限。","Per-board data when running it twice or more. Each entry is { board, winner, winnerprice }; winner and winnerprice are seat-indexed like the top-level ones. Omit for a single board (unchanged behaviour). The number of boards is not capped.",{ ex: [{ board: { flop: ["Qs","Js","2c"],turn: "8d",river: "3h" },winner: [],winnerprice: [] }] }),
 					P("actionsjson","object",false,"各街下注動作（JSON）。","Per-street betting actions (JSON).",{ ex: {} })
 				],
-				response: dataok(),errors: [ETOKEN,ERR("404","ERROR_hand_not_found","找不到手牌。","Hand not found."),ERR("400","ERROR_request_data_not_found","request body 非合法 JSON。","Request body is not valid JSON."),EPERM]
+				response: dataok(),errors: [ETOKEN,ERR("404","ERROR_hand_not_found","找不到手牌。","Hand not found."),ERR("400","ERROR_request_data_not_found","request body 非合法 JSON。","Request body is not valid JSON."),ERR("404","ERROR_session_not_found","找不到場次。","Session not found."),ERR("404","ERROR_table_not_found","找不到牌桌。","Table not found."),EPERM]
 			},
 			{
 				id: "deletehand",method: "DELETE",path: "/deletehand/{handid}",title: { z: "刪除手牌",e: "Delete hand" },
 				desc: { z: "軟刪除手牌及其座位與下注資料。一般手牌只允許刪除同桌最新一筆（quickhand 例外）；還原淘汰玩家時，原座位必須仍空著且未被鎖定。",e: "Soft-delete a hand and related seating/betting data. Only the latest table hand may be deleted (quickhand is exempt); restoring an eliminated player requires the original seat to remain empty and unlocked." },
-				auth: AUTHOWNER,params: [pathparam("handid","手牌 id。","Hand id.",9001)],
+				auth: AUTHHANDEDIT,params: [pathparam("handid","手牌 id。","Hand id.",9001)],
 				response: dataok(),errors: [ETOKEN,ERR("404","ERROR_hand_not_found / ERROR_session_not_found","找不到手牌或場次。","Hand or session not found."),ERR("400","ERROR_only_latest_hand_deletable","只能刪除同桌最新一筆手牌。","Only the table's latest hand may be deleted."),ERR("500","ERROR_database_error","資料庫交易失敗。","Database transaction failed."),EPERM]
+			},
+			{
+				id: "getbroadcasthandlist",method: "GET",path: "/getbroadcasthandlist/{sessionid}",title: { z: "轉播手牌列表",e: "Broadcast hand list" },
+				desc: { z: "場外轉播用的唯讀手牌列表，新的在前。只限已開放轉播、開啟統一手牌紀錄、可關聯玩家的非私人主辦場次。會套用延遲、底牌遮罩或逐手放行，不含手牌速記。",e: "Read-only hand list for the public broadcast, newest first. Only for non-private hosted sessions with broadcast open, unified hand recording on and accounts linked. Applies the delay, hole-card masking or hand-by-hand release. Quick captures are excluded." },
+				auth: AUTHOPEN,params: [pathparam("sessionid","場次 id。","Session id.",101)],
+				response: [
+					R("data","object[]","手牌陣列。","Array of hands.",handfields()),
+					R("session","object","場次的轉播設定，與 data 同層。","The session's broadcast settings, next to data.",[
+						SUB("id","int","場次 id。","Session id."),SUB("name","string","場次名稱。","Session name."),SUB("maxseat","int","每桌座位數。","Seats per table."),
+						SUB("broadcastdelay","int","延遲分鐘數。","Delay in minutes."),SUB("broadcastshowcard","bool","是否顯示底牌。","Whether hole cards are shown."),SUB("broadcasth4h","bool","是否逐手放行。","Whether hands are released one by one."),
+						SUB("chips","object[]","籌碼面額與顏色。","Chip denominations and colors.")
+					])
+				],
+				errors: [ERR("404","ERROR_session_not_found","找不到場次。","Session not found."),ERR("403","ERROR_no_permission","場次沒有開放公開轉播。","The session has no public broadcast.")]
+			},
+			{
+				id: "getbroadcastcontrol",method: "GET",path: "/getbroadcastcontrol/{sessionid}",title: { z: "轉播控制狀態",e: "Broadcast control state" },
+				desc: { z: "取得逐手放行的進度與各手牌狀態。",e: "Get the hand-by-hand release progress and the state of each hand." },
+				auth: AUTHOWNERSTAFF,params: [pathparam("sessionid","場次 id。","Session id.",101)],
+				response: [
+					R("data.total / released / pending","int","總手數、已放行與待放行手數。","Total, released and pending hands.",null),
+					R("data.h4h","bool","是否開啟逐手放行。","Whether hand-by-hand release is on.",null),
+					R("data.nexthand","object","下一手待放行的手牌；沒有時為 null。","The next hand to release; null when there is none.",null),
+					R("data.hands","object[]","各手牌的順序 order 與是否已放行 released。","Each hand with its order and released flag.",null)
+				],
+				errors: [ETOKEN,ERR("404","ERROR_session_not_found","找不到場次。","Session not found."),EPERM]
+			},
+			{
+				id: "broadcastrelease",method: "PUT",path: "/broadcastrelease/{sessionid}",title: { z: "放行轉播手牌",e: "Release broadcast hands" },
+				desc: { z: "推進或退回已放行的手數，並通知觀眾端重新載入。",e: "Advance or step back the released count and tell viewers to reload." },
+				auth: AUTHOWNERSTAFF,params: [pathparam("sessionid","場次 id。","Session id.",101),P("action","string",false,"advance 推進一手（預設）/ back 退回一手 / all 全部放行。","advance one hand (default) / back one hand / all.",{ ex: "advance" })],
+				response: [R("data.released / total / pending","int","已放行、總手數與待放行手數。","Released, total and pending hands.",null)],
+				errors: [ETOKEN,ERR("404","ERROR_session_not_found","找不到場次。","Session not found."),EPERM]
 			},
 			{
 				id: "getsessionchips",method: "GET",path: "/getsessionchips/{sessionid}",title: { z: "場次籌碼面額",e: "Session chip denominations" },
@@ -2226,6 +2354,40 @@ const APICATEGORIES=[
 				desc: { z: "軟刪除單一通知。",e: "Soft-delete a single notification." },
 				auth: AUTHTOKEN,params: [pathparam("notificationid","通知 id。","Notification id.",1)],
 				response: dataok(),errors: [ETOKEN]
+			},
+			{
+				id: "getpushstatus",method: "GET",path: "/getpushstatus",title: { z: "裝置推播狀態",e: "Push status" },
+				desc: { z: "取得推播是否可用、訂閱用公鑰，以及目前帳號已開啟推播的裝置數。",e: "Get push availability, the public key for subscribing, and how many devices this account has enabled." },
+				auth: AUTHTOKEN,params: [],
+				response: [
+					R("data.available","bool","伺服器是否可以送出推播。","Whether the server can send push notifications.",null),
+					R("data.publickey","string","瀏覽器訂閱時使用的 VAPID 公鑰。","The VAPID public key used by the browser to subscribe.",null),
+					R("data.devicecount","int","已訂閱的裝置數。","Number of subscribed devices.",null)
+				],
+				errors: [ETOKEN]
+			},
+			{
+				id: "savepushsubscription",method: "POST",path: "/savepushsubscription",title: { z: "開啟裝置推播",e: "Save push subscription" },
+				desc: { z: "儲存瀏覽器產生的推播訂閱。同一個裝置重新訂閱時，舊的訂閱會失效。",e: "Save the push subscription created by the browser. Subscribing again on the same device replaces the old one." },
+				auth: AUTHTOKEN,
+				params: [
+					P("endpoint","string",true,"瀏覽器提供的推播網址。","The push URL provided by the browser.",{ ex: "<push-endpoint>" }),
+					P("keys","object",true,"瀏覽器提供的金鑰。","Keys provided by the browser.",{ fields: [SUB("p256dh","string","加密公鑰。","Encryption public key."),SUB("auth","string","驗證碼。","Auth secret.")],ex: { p256dh: "<p256dh>",auth: "<auth>" } })
+				],
+				response: dataok(),errors: [ETOKEN,ERR("400","ERROR_push_subscription_invalid","訂閱資料缺漏或網址不受支援。","Subscription data is missing or the URL is not supported.")]
+			},
+			{
+				id: "deletepushsubscription",method: "DELETE",path: "/deletepushsubscription",title: { z: "關閉裝置推播",e: "Delete push subscription" },
+				desc: { z: "移除自己這個裝置的推播訂閱。找不到時也回成功。",e: "Remove your subscription for this device. Succeeds even when none is found." },
+				auth: AUTHTOKEN,params: [P("endpoint","string",true,"要移除的推播網址。","The push URL to remove.",{ ex: "<push-endpoint>" })],
+				response: dataok(),errors: [ETOKEN]
+			},
+			{
+				id: "testpushnotification",method: "POST",path: "/testpushnotification",title: { z: "測試推播",e: "Send test push" },
+				desc: { z: "送一則測試推播到自己所有已開啟的裝置。",e: "Send a test push to all of your enabled devices." },
+				auth: AUTHTOKEN,params: [],
+				response: [R("data.sent","int","成功送出的裝置數。","Number of devices reached.",null)],
+				errors: [ETOKEN,ERR("503","ERROR_push_send_failed","沒有任何裝置送達。","No device could be reached.")]
 			}
 		]
 	},
@@ -2249,6 +2411,8 @@ const APICATEGORIES=[
 						SUB("turn","string","轉牌 1 張，可空字串。","Turn, 1 card, may be empty."),
 						SUB("river","string","河牌 1 張，可空字串。","River, 1 card, may be empty.")
 					],ex: { flop: ["Qs","Js","2c"],turn: "",river: "" } }),
+					P("boardlist","object[]",false,"多次發牌時的 1～2 組公共牌，每組格式同 board；帶此欄位時忽略 board。","One or two boards for run-it-twice, each shaped like board; board is ignored when present.",null),
+					P("rangelist","string[][][]",false,"以範圍計算：2～15 位玩家，每位是 1～1326 組底牌組合。帶此欄位時不需要 handlist，也不回傳 outs。","Range mode: 2–15 players, each a list of 1–1326 hole-card combos. handlist is not needed and outs are not returned.",null),
 					P("dead","string[]",false,"燒牌 / 棄牌（dead cards）牌字串陣列，可空。這些牌會從牌堆移除，不會出現在任何一手的 outs，也會計入勝率計算。不可與手牌或公共牌重複。亦相容欄位 <code>deadlist</code>。","Burn / muck (dead) cards, an array of card strings, may be empty. These are removed from the deck, never appear in any hand's outs, and are accounted for in equity. Must not duplicate hand or board cards. The field <code>deadlist</code> is also accepted.",{ ex: ["5s","Jd"] })
 				],
 				notes: [
@@ -2344,11 +2508,12 @@ const APICATEGORIES=[
 					R("data.villaincombo / villainpercent","number","實際採用的下注者範圍 combo 數與佔 1326 的比例。","Combo count of the bettor range used, and its share of 1326.",null),
 					R("data.allin","bool","下注者這一注是否已全下。","Whether the bet is already all-in.",null),
 					R("data.iteration","int","迭代次數。","Iterations run.",null)
-				]
+				],
+				errors: [ERR("400","ERROR_request_data_type_error","參數缺漏或格式不符。","A parameter is missing or invalid."),ERR("429","ERROR_too_many_requests","呼叫太頻繁，請稍後再試。","Too many requests. Try again later.")]
 			},
 			{
 				id: "solveflop",method: "POST",path: "/solveflop",title: { z: "翻牌 GTO 解算器",e: "Flop GTO solver" },
-				desc: { z: "輸入翻牌（3 張公共牌）與雙方範圍，以 CFR 近似計算 OOP／IP 的 GTO 策略與 EV。為控制運算量，雙方各最多 400 個 combo、下注尺寸最多 3 檔、迭代次數夾在 100~1500。無需登入，但與 /solvenextstreet 共用速率限制：同一 IP 每 60 秒最多 6 次求解，超限回 429。",e: "Provide a flop (3 board cards) and both ranges to approximate GTO strategies and EV for OOP/IP via CFR. To bound compute, each side is capped at 400 combos, bet sizes at 3 tiers, and iterations clamped to 100–1500. No login required, but rate limited (shared with /solvenextstreet): at most 6 solves per IP per 60 seconds, returning 429 when exceeded." },
+				desc: { z: "輸入翻牌（3 張公共牌）與雙方範圍，以 CFR 近似計算 OOP／IP 的 GTO 策略與 EV。為控制運算量，雙方各最多 1000 個 combo、下注尺寸最多 4 檔、迭代次數夾在 100~1500。無需登入，但與 /solvenextstreet 共用速率限制：同一 IP 每 60 秒最多 6 次求解，超限回 429。",e: "Provide a flop (3 board cards) and both ranges to approximate GTO strategies and EV for OOP/IP via CFR. To bound compute, each side is capped at 1000 combos, bet sizes at 4 tiers, and iterations clamped to 100–1500. No login required, but rate limited (shared with /solvenextstreet): at most 6 solves per IP per 60 seconds, returning 429 when exceeded." },
 				auth: AUTHOPEN,
 				params: [
 					P("board","string[]",true,"翻牌 3 張，不可重複，例如 [\"As\",\"Kd\",\"7c\"]。","Flop, 3 distinct cards, e.g. [\"As\",\"Kd\",\"7c\"].",{ ex: ["As","Kd","7c"] }),
@@ -2356,10 +2521,13 @@ const APICATEGORIES=[
 					P("iprange","string",true,"IP（後行動方）範圍字串。","IP (in-position) range string.",{ ex: "JJ-99,AJs,KQs" }),
 					P("pot","number",false,"底池大小，預設 10。","Pot size, default 10.",{ ex: 10 }),
 					P("stack","number",false,"有效籌碼，預設為 pot×10（SPR 10）。","Effective stack, default pot×10 (SPR 10).",{ ex: 100 }),
-					P("betsizes","number[]",false,"下注尺寸（佔底池比例），最多 3 檔；相容舊欄位 betsize。預設 [0.66]。","Bet sizes as pot fractions, up to 3 tiers; the legacy field betsize is accepted. Default [0.66].",{ ex: [0.33,0.66,1] }),
+					P("betsizes","number[]",false,"下注尺寸（佔底池比例），最多 4 檔；相容舊欄位 betsize。預設 [0.66]。","Bet sizes as pot fractions, up to 4 tiers; the legacy field betsize is accepted. Default [0.66].",{ ex: [0.33,0.66,1] }),
 					P("raise","bool",false,"是否允許一次加注，預設 true。","Whether one raise is allowed, default true.",{ ex: true }),
 					P("raisemult","number",false,"加注倍數，預設 3.0。","Raise multiplier, default 3.0.",{ ex: 3 }),
-					P("iters","int",false,"CFR 迭代次數，夾在 100~1500，預設 600。","CFR iterations, clamped to 100–1500, default 600.",{ ex: 600 })
+					P("iters","int",false,"CFR 迭代次數，夾在 100~1500，預設 600。","CFR iterations, clamped to 100–1500, default 600.",{ ex: 600 }),
+					P("shortdeck","bool",false,"是否為短牌（36 張）。","Whether to use a short deck (36 cards).",{ ex: false }),
+					P("oopweight / ipweight","object",false,"翻前帶下來的起始頻率，例如 {\"55\": 0.4}；帶了之後沒列出的牌視為 0。","Starting frequencies carried from preflop, e.g. {\"55\": 0.4}; hands not listed count as 0.",null),
+					P("thirdranges","string[]",false,"其他還在底池的玩家範圍，最多 7 家；帶此欄位時為多人近似解。","Ranges of other players still in the pot, up to 7; this gives an approximate multiway solution.",null)
 				],
 				response: [
 					R("data.board","string[]","回傳實際使用的翻牌。","The flop actually used.",null),
@@ -2376,7 +2544,7 @@ const APICATEGORIES=[
 						SUB("ev","object","各起手組合的動作 EV 彙整。","Aggregated action EV per starting combo.")
 					])
 				],
-				errors: [ERR("400","ERROR_request_data_not_found","request body 非合法 JSON。","Request body is not valid JSON."),ERR("400","ERROR_request_data_type_error","翻牌張數／牌面不合法，或範圍為空、超過 400 combo、下注尺寸不合法等。","Invalid flop cards, an empty range, over 400 combos, or invalid bet sizes, etc."),ERR("429","ERROR_too_many_requests","同一 IP 60 秒內超過 6 次求解（與 /solvenextstreet 共用額度）。","More than 6 solves from the same IP within 60 seconds (quota shared with /solvenextstreet).")]
+				errors: [ERR("400","ERROR_request_data_not_found","request body 非合法 JSON。","Request body is not valid JSON."),ERR("400","ERROR_request_data_type_error","翻牌張數／牌面不合法，或範圍為空、超過 1000 combo、下注尺寸不合法等。","Invalid flop cards, an empty range, over 1000 combos, or invalid bet sizes, etc."),ERR("429","ERROR_too_many_requests","同一 IP 60 秒內超過 6 次求解（與 /solvenextstreet 共用額度）。","More than 6 solves from the same IP within 60 seconds (quota shared with /solvenextstreet).")]
 			},
 			{
 				id: "solvenextstreet",method: "POST",path: "/solvenextstreet",title: { z: "轉牌／河牌現場求解",e: "Turn/river live solve" },
@@ -2390,11 +2558,12 @@ const APICATEGORIES=[
 					P("path","string[]",true,"前一街走到終局的動作路徑（例如 [\"check\",\"bet66\",\"call\"]），用來還原到達機率。","The action path to the previous street's terminal node (e.g. [\"check\",\"bet66\",\"call\"]), used to recover reach probabilities.",{ ex: ["check","bet66","call"] }),
 					P("pot","number",false,"前一街開局底池，預設 10。","Pot at the start of the previous street, default 10.",{ ex: 10 }),
 					P("stack","number",false,"有效籌碼，預設為 pot×10（SPR 10）。","Effective stack, default pot×10 (SPR 10).",{ ex: 100 }),
-					P("betsizes","number[]",false,"下注尺寸（佔底池比例），最多 3 檔；相容舊欄位 betsize。預設 [0.66]。","Bet sizes as pot fractions, up to 3 tiers; the legacy field betsize is accepted. Default [0.66].",{ ex: [0.33,0.66,1] }),
+					P("betsizes","number[]",false,"下注尺寸（佔底池比例），最多 4 檔；相容舊欄位 betsize。預設 [0.66]。","Bet sizes as pot fractions, up to 4 tiers; the legacy field betsize is accepted. Default [0.66].",{ ex: [0.33,0.66,1] }),
 					P("raise","bool",false,"是否允許一次加注，預設 true。","Whether one raise is allowed, default true.",{ ex: true }),
 					P("raisemult","number",false,"加注倍數，預設 3.0。","Raise multiplier, default 3.0.",{ ex: 3 }),
 					P("iters","int",false,"CFR 迭代次數，夾在 100~1500，預設 600。","CFR iterations, clamped to 100–1500, default 600.",{ ex: 600 }),
-					P("shortdeck","bool",false,"是否為短牌（36 張牌）模式。","Whether short-deck (36-card) mode is used.",{ ex: false })
+					P("shortdeck","bool",false,"是否為短牌（36 張牌）模式。","Whether short-deck (36-card) mode is used.",{ ex: false }),
+					P("oopweight / ipweight","object",false,"前一街帶下來的權重，例如 {\"AsKs\": 0.4}；沒帶時全部為 1。","Weights carried from the previous street, e.g. {\"AsKs\": 0.4}; all 1 when omitted.",null)
 				],
 				response: [
 					R("data.board","string[]","加上 newcard 後的新公共牌。","The new board after adding newcard.",null),
@@ -2412,7 +2581,7 @@ const APICATEGORIES=[
 						SUB("ev","object","各起手組合的動作 EV 彙整。","Aggregated action EV per starting combo.")
 					])
 				],
-				errors: [ERR("400","ERROR_request_data_not_found","request body 非合法 JSON。","Request body is not valid JSON."),ERR("400","ERROR_request_data_type_error","公共牌／新牌不合法、路徑無法還原到達機率、範圍為空或超過 400 combo 等。","Invalid board/new card, the path fails to recover reach probabilities, an empty range, or over 400 combos, etc."),ERR("429","ERROR_too_many_requests","同一 IP 60 秒內超過 6 次求解（與 /solveflop 共用額度）。","More than 6 solves from the same IP within 60 seconds (quota shared with /solveflop).")]
+				errors: [ERR("400","ERROR_request_data_not_found","request body 非合法 JSON。","Request body is not valid JSON."),ERR("400","ERROR_request_data_type_error","公共牌／新牌不合法、路徑無法還原到達機率、範圍為空或超過 1000 combo 等。","Invalid board/new card, the path fails to recover reach probabilities, an empty range, or over 1000 combos, etc."),ERR("429","ERROR_too_many_requests","同一 IP 60 秒內超過 6 次求解（與 /solveflop 共用額度）。","More than 6 solves from the same IP within 60 seconds (quota shared with /solveflop).")]
 			},
 			{
 				id: "solvemultiway",method: "POST",path: "/solvemultiway",title: { z: "多人翻後求解",e: "Multiway postflop solve" },
@@ -2450,7 +2619,7 @@ const APICATEGORIES=[
 				params: [
 					P("stacklist","number[]",true,"依翻前座位順序排列的有效籌碼，需 2–9 個值，範圍 1–300 bb、間距 0.5 bb。九人桌順序為 UTG、UTG1、MP、LJ、HJ、CO、BTN、SB、BB。","Effective stacks in preflop seat order: 2–9 values from 1–300 bb in 0.5 bb increments. Nine-player order is UTG, UTG1, MP, LJ, HJ, CO, BTN, SB, BB.",{ ex: [30,25,35,20,40,22,32,19,28] }),
 					P("iterationsperseed","int",false,"每個固定種子的迭代數，100–50,000，預設 1,000。","Iterations per fixed seed, 100–50,000; defaults to 1,000.",{ ex: 1000 }),
-					P("abstraction","string",false,"翻後牌面策略鍵：exact 或 coarse，預設 exact。","Postflop card-state key: exact or coarse; defaults to exact.",{ ex: "exact" })
+					P("abstraction","string",false,"翻後牌面策略鍵：exact 或 coarse，預設 exact。","Postflop card-state key: exact or coarse; defaults to exact.",{ ex: "exact" }),P("matchup","string",false,"只限 2 位玩家：後位 3-bet 對前位開池，例如 COvUTG。","Two players only: a later-position 3-bettor versus an earlier-position opener, e.g. COvUTG.",{ ex: "COvUTG" })
 				],
 				response: [
 					R("data.jobid","string","可供狀態查詢的工作 id。","Job id for status lookup.",null),
@@ -2600,7 +2769,10 @@ function buildrequestexample(endpoint){
 	let path=endpoint["path"]
 	for(let i=0;i<params.length;i=i+1){
 		if(params[i]["loc"]=="path"){
-			let val=params[i]["ex"]!=(function(){if(undefined){return params[i]["ex"]}return "123"})()
+			let val="123"
+			if(params[i]["ex"]!=undefined){
+				val=params[i]["ex"]
+			}
 			path=path.replace("{"+params[i]["name"]+"}",val)
 		}
 	}
@@ -2675,7 +2847,7 @@ function annotvalue(row){
 	if(row["fields"]&&row["fields"].length){
 		let obj=annotobject(row["fields"])
 		if(String(row["type"]).indexOf("[]")>=0){
-			return { __arr: obj,desc: cleandesc(row),max: (row["max"]!=(function(){if(null){return row["max"]}return null})()) }
+			return { __arr: obj,desc: cleandesc(row),max: row["max"] }
 		}
 		return obj
 	}

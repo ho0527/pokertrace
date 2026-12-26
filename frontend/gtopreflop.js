@@ -1540,13 +1540,39 @@ function gtotreeactionstats(){
 	return gtogenericactionstats(gtotreeactorspot())
 }
 
+/*
+	動作卡的統一順序：棄牌／過牌 → 跟注 → 加注（小到大）→ 全下。
+	傳回排好的 { "action", "tone" }；tone 是加注的深淺 1～5，越大越深，全下固定最深，0＝不是加注。
+	只有一種加注時用中間的 3，跟矩陣的加注同色。只排顯示用的副本，不動求解結果的 actions（cells 靠索引對應）。
+*/
+function gtoactiontilelist(actions){
+	const PASSIVELIST=["fold","check","limp","call"]
+	let tilelist=[]
+	let raiselist=[]
+	for(let i=0;i<PASSIVELIST.length;i=i+1){
+		if(actions.indexOf(PASSIVELIST[i])>=0){ tilelist.push({ "action":PASSIVELIST[i],"tone":0 }) }
+	}
+	for(let i=0;i<actions.length;i=i+1){
+		if(PASSIVELIST.indexOf(actions[i])<0&&actions[i]!="jam"&&actions[i]!="allin"){ raiselist.push(actions[i]) }
+	}
+	raiselist.sort(function(a,b){ return (parseFloat(a.slice(3))||0)-(parseFloat(b.slice(3))||0) })
+	let tone=Math.max(1,4-raiselist.length)
+	for(let i=0;i<raiselist.length;i=i+1){
+		tilelist.push({ "action":raiselist[i],"tone":Math.min(4,tone+i) })
+	}
+	for(let i=0;i<actions.length;i=i+1){
+		if(actions[i]=="jam"||actions[i]=="allin"){ tilelist.push({ "action":actions[i],"tone":5 }) }
+	}
+	return tilelist
+}
+
 function gtotreerenderactions(){
-	let actions=gtotreeavailableactions()
+	let actions=gtoactiontilelist(gtotreeavailableactions())
 	let html=""
 	for(let i=0;i<actions.length;i=i+1){
-		let a=actions[i]
+		let a=actions[i]["action"]
 		html=html+`
-			<div class="rangeactiontile rangeactiontile-${a}" data-gtoactionkey="${a}" data-gtotreeact="${a}" role="button" tabindex="0">
+			<div class="rangeactiontile rangeactiontile-${a} rangeactiontone${actions[i]["tone"]}" data-gtoactionkey="${a}" data-gtotreeact="${a}" role="button" tabindex="0">
 				<span class="rangeactionname">${gtotreeshortlabel(a)}</span>
 			</div>
 		`
@@ -2378,6 +2404,7 @@ function gtodeepleavepostflop(){
 function gtodeeppostflopkey(action){
 	let key=action
 	if(action.indexOf("bet")==0){ key="bet" }
+	if(action=="allin"){ key="jam" }   // 多人求解的全下叫 allin，矩陣配色與圖例用的是 jam
 	return key
 }
 
@@ -2424,10 +2451,11 @@ function gtodeeppostflopactions(){
 	let html=""
 	let node=fsstate.data&&!fsstate.terminal?fsstate.data.nodes[fsstate.node]:null
 	if(node){
-		for(let i=0;i<node.actions.length;i=i+1){
-			let a=node.actions[i]
+		let tilelist=gtoactiontilelist(node.actions)
+		for(let i=0;i<tilelist.length;i=i+1){
+			let a=tilelist[i]["action"]
 			html=html+`
-				<div class="rangeactiontile rangeactiontile-${gtodeeppostflopkey(a)}" data-gtoactionkey="${gtodeeppostflopkey(a)}" data-gtopostflopact="${a}" role="button" tabindex="0">
+				<div class="rangeactiontile rangeactiontile-${gtodeeppostflopkey(a)} rangeactiontone${tilelist[i]["tone"]}" data-gtoactionkey="${gtodeeppostflopkey(a)}" data-gtopostflopact="${a}" role="button" tabindex="0">
 					<span class="rangeactionname">${fsactionlabel(a)}</span>
 				</div>
 			`
@@ -3112,13 +3140,16 @@ function gtodeepentrytext(entry){
 
 function gtodeeprenderactions(){
 	let actions=gtodeepavailableactions()
+	let tilelist=gtoactiontilelist(actions)
 	let html=""
-	for(let i=0;i<actions.length;i=i+1){
-		let a=actions[i]
+	for(let i=0;i<tilelist.length;i=i+1){
+		let a=tilelist[i]["action"]
+		let tone=tilelist[i]["tone"]
+		if(a=="raise"&&gtodeepraiseallined(gtodeep.level,gtodeepactor())){ tone=5 }   // 這一層的加注本來就是全下
 		// 按鈕上：加注顯示尺寸（加注 2BB/6BB/…），用來區分各層而不用不同名詞
 		let tilelabel=a=="raise"?(gtodeepactionlabel(a,gtodeep.level)+" "+gtodeepraisesize(gtodeep.level,gtodeepactor())):gtodeepactionlabel(a,gtodeep.level)
 		html=html+`
-			<div class="rangeactiontile rangeactiontile-${a}" data-gtoactionkey="${a}" data-gtodeepact="${a}" role="button" tabindex="0">
+			<div class="rangeactiontile rangeactiontile-${a} rangeactiontone${tone}" data-gtoactionkey="${a}" data-gtodeepact="${a}" role="button" tabindex="0">
 				<span class="rangeactionname">${tilelabel}</span>
 			</div>
 		`
@@ -3126,7 +3157,7 @@ function gtodeeprenderactions(){
 	// 預先求解的樹每層只有一個加注尺寸；全下另外給一顆，走自訂加注那條路（離開樹、現場求解對手的回應）
 	if(actions.indexOf("raise")>=0&&gtostate.gametype=="HE"&&!gtodeepraiseallined(gtodeep.level,gtodeepactor())){
 		html=html+`
-			<div class="rangeactiontile rangeactiontile-raise" data-gtodeepallin="1" role="button" tabindex="0">
+			<div class="rangeactiontile rangeactiontile-raise rangeactiontone5" data-gtodeepallin="1" role="button" tabindex="0">
 				<span class="rangeactionname">${gtotext("deepact_allin")} ${gtodeepeffstack()}BB</span>
 			</div>
 		`
